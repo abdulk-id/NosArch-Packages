@@ -794,29 +794,48 @@ def _sync_json_variables(
 def _merge_checksums(before: str, after: str) -> str:
     """
     Keep `before`'s text but swap in the checksum values `updpkgsums` computed in
-    `after`. updpkgsums rewrites the whole array in its own style; the repo pins each
+    `after`. updpkgsums rewrites every sums array in its own style; the repo pins each
     package's formatting instead.
+
+    Arch-specific arrays (`sha256sums_x86_64`, `sha256sums_aarch64`) are separate
+    assignments. Each one has to be updated, or a version bump keeps the previous
+    tarball's digest and `makepkg` rejects the new source.
     """
-    block = re.compile(r"^\w*sums=\((?P<body>.*?)\)", re.DOTALL | re.MULTILINE)
-    old_block = block.search(before)
-    new_block = block.search(after)
-
-    if old_block is None or new_block is None:
-        return after
-
-    old_entries: list[str] = re.findall(r"['\"]([^'\"]+)['\"]", old_block.group("body"))
-    new_entries: list[str] = re.findall(r"['\"]([^'\"]+)['\"]", new_block.group("body"))
-
-    if len(old_entries) != len(new_entries) or not old_entries:
-        return after
-
-    fresh: Iterator[str] = iter(new_entries)
-
-    new_body: str = re.sub(
-        r"(['\"])[^'\"]+\1", lambda m: m.group(1) + next(fresh) + m.group(1), old_block.group("body")
+    block: re.Pattern[str] = re.compile(
+        r"^(?P<name>[A-Za-z0-9]+sums(?:_[A-Za-z0-9_]+)?)=\((?P<body>.*?)\)",
+        re.DOTALL | re.MULTILINE,
     )
+    new_blocks: dict[str, re.Match[str]] = {match.group("name"): match for match in block.finditer(after)}
 
-    return before[: old_block.start("body")] + new_body + before[old_block.end("body") :]
+    if not new_blocks:
+        return after
+
+    before_names: set[str] = {match.group("name") for match in block.finditer(before)}
+
+    # updpkgsums added a sums array the PKGBUILD did not have. Splicing it in would
+    # drop the formatting of every other array, so take the rewritten file.
+    if not set(new_blocks) <= before_names:
+        return after
+
+    def swap(match: re.Match[str]) -> str:
+        updated: re.Match[str] | None = new_blocks.get(match.group("name"))
+
+        if updated is None:
+            return match.group(0)
+
+        old_entries: list[str] = re.findall(r"['\"]([^'\"]+)['\"]", match.group("body"))
+        new_entries: list[str] = re.findall(r"['\"]([^'\"]+)['\"]", updated.group("body"))
+
+        if len(old_entries) != len(new_entries) or not old_entries:
+            return updated.group(0)
+
+        fresh: Iterator[str] = iter(new_entries)
+        new_body: str = re.sub(
+            r"(['\"])[^'\"]+\1", lambda entry: entry.group(1) + next(fresh) + entry.group(1), match.group("body")
+        )
+        return f"{match.group('name')}=({new_body})"
+
+    return block.sub(swap, before)
 
 
 def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
