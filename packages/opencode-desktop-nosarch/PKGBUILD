@@ -4,7 +4,7 @@
 
 pkgname=opencode-desktop-nosarch
 pkgdesc="Open source AI coding agent desktop app"
-pkgver=1.19.3
+pkgver=1.19.4
 pkgrel=1
 url="https://opencode.ai"
 license=('MIT')
@@ -20,7 +20,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/anomalyco/opencode/v$pkgver/LICENSE"
 )
 sha256sums=(
-    'f7ba346c54d17d8aab1ce2684b78c601ff922b254c34f060e5f3e30413a8ca40'
+    '6f4b8ebe720b564157919364e1e72d5b8ec44a013cd2a58b4ec679b0805a8307'
     '625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b'
 )
 

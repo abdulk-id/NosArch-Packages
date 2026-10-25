@@ -4,7 +4,7 @@
 
 pkgname=helium-browser-nosarch
 pkgdesc="Private, fast, and honest web browser based on Chromium"
-pkgver=0.19.4.1
+pkgver=0.20.1.1
 pkgrel=1
 url="https://github.com/imputnet/helium-linux"
 license=('GPL-3.0-only AND BSD-3-Clause')

@@ -6,8 +6,8 @@
 
 pkgname=chatgpt-desktop-nosarch
 pkgdesc="ChatGPT by OpenAI"
-pkgver=26.1016.61520
-pkgrel=2
+pkgver=26.1021.22027
+pkgrel=1
 url="https://developers.openai.com/codex/app"
 license=('LicenseRef-ChatGPT')
 
