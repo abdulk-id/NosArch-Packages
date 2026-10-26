@@ -4,8 +4,8 @@
 
 pkgname=mimocode-nosarch
 pkgdesc="MiMo Code - Xiaomi's agentic coding CLI"
-pkgver=0.1.15
-pkgrel=3
+pkgver=0.1.16
+pkgrel=1
 url="https://mimo.xiaomi.com/mimocode"
 license=('MIT')
 
@@ -19,7 +19,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/XiaomiMiMo/MiMo-Code/v$pkgver/LICENSE"
     "mimo-wrapper.sh"
 )
-sha256sums=('3530927a2d69eb0f809c11f663ecd6939b82c0b598ff0fbe1f82f431d764ca0c'
+sha256sums=('3793d8b08ae7c1c6cee707645da1b1c827e0f13faa5d40d076f08ea4ee1d9a5e'
             'd7201a5532f4ce12324aec5469dc1dfe290654d085c2547bc7384932881ac448'
             '471b1ac94093a4dc4ed78005b2f078810f8b68973ba2fc7e7ce1e105bed65212')
 
