@@ -567,7 +567,7 @@ def build_and_audit(package_dir: Path, quiet: bool = False) -> list[str]:
     catches a PKGBUILD that under- or over-declares its dependencies.
     """
     if not quiet:
-        print("    building (this can take a while)...", flush=True)
+        print("[VALIDATE] building (this can take a while)...", flush=True)
 
     with (
         _buildable_copy(package_dir) as build_dir,
@@ -617,7 +617,7 @@ def validate_package(package_dir: Path, build: bool, have_namcap: bool, quiet: b
     result: Result = Result(name=package_dir.name)
 
     if not quiet:
-        print("    parsing PKGBUILD...", flush=True)
+        print("[VALIDATE] parsing PKGBUILD...", flush=True)
 
     try:
         fields: dict[str, list[str]] = read_srcinfo(package_dir)
@@ -638,7 +638,7 @@ def validate_package(package_dir: Path, build: bool, have_namcap: bool, quiet: b
 
     if have_namcap:
         if not quiet:
-            print("    running namcap...", flush=True)
+            print("[VALIDATE] running namcap...", flush=True)
         result.problems.extend(run_namcap(package_dir / "PKGBUILD"))
 
         if build:
@@ -652,7 +652,7 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
     result: Result = Result(name=package_dir.name)
 
     if not quiet:
-        print("    parsing PKGBUILD...", flush=True)
+        print("[REFRESH] parsing PKGBUILD...", flush=True)
 
     try:
         fields: dict[str, list[str]] = read_srcinfo(package_dir)
@@ -674,7 +674,7 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
         return result
 
     if not quiet:
-        print("    checking upstream version...", flush=True)
+        print("[REFRESH] checking upstream version...", flush=True)
 
     try:
         result.upstream_version = upstream_version(upstream)
@@ -841,16 +841,21 @@ def _merge_checksums(before: str, after: str) -> str:
 def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
     """
     Outcome: "current" | "updated" | "skipped" | "needs-manual" | "failed".
-    Prints its own progress and notes.
+    Prints its own progress and notes. The caller prints the end summary.
     """
+    name: str = directory.name
+
+    def say(message: str, *, always: bool = False) -> None:
+        if always or not quiet:
+            print(f"[UPDATE] {name}: {message}")
+
     pkgbuild: Path = directory / "PKGBUILD"
     original: str = pkgbuild.read_text()
 
     upstream: Upstream | None = read_upstream(directory)
 
     if upstream is None:
-        if not quiet:
-            print("    no '# nosarch-upstream:' directive, skipping")
+        say("no '# nosarch-upstream:' directive, skipping")
         return "skipped"
 
     upstream_body: str | None = None
@@ -859,28 +864,26 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
         upstream_body = fetch(upstream.url)
         upstream_ver: str = upstream_version_from_body(upstream, upstream_body)
     except (urllib.error.URLError, OSError) as error:
-        print(f"    warning: upstream lookup failed: {error}")
+        say(f"upstream lookup failed: {error}", always=True)
         return "needs-manual"
     except (ValueError, json.JSONDecodeError) as error:
-        print(f"    error: upstream directive is broken: {error}")
+        say(f"upstream directive is broken: {error}", always=True)
         return "failed"
 
     current: str | None = _pkgver(original)
 
     if current is None:
-        print("    error: no 'pkgver=' line found")
+        say("no 'pkgver=' line found", always=True)
         return "failed"
 
     if vercmp(current, upstream_ver) >= 0:
-        if not quiet:
-            print(f"    current at {current}")
+        say(f"current at {current}")
         return "current"
 
-    if not quiet:
-        print(f"    {current} -> {upstream_ver}")
+    say(f"{current} -> {upstream_ver}")
 
     if dry_run:
-        print(f"    would set pkgver={upstream_ver}, reset pkgrel, refresh checksums")
+        say(f"would set pkgver={upstream_ver}, reset pkgrel, refresh checksums")
         return "updated"
 
     # An endpoint may hand back a version with dashes (`2026.10.01-e373342`) while
@@ -909,11 +912,10 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
             text, synced, manual = _sync_json_variables(text, fields, upstream, body=upstream_body)
 
             for note in manual:
-                print(f"    note: {note}")
+                say(note, always=True)
 
             if synced:
-                if not quiet:
-                    print(f"    synced extra variables: {', '.join(synced)}")
+                say(f"synced extra variables: {', '.join(synced)}")
                 pkgbuild.write_text(text)
 
                 try:
@@ -943,9 +945,8 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
         return "updated"
 
     pkgbuild.write_text(original)
-    print("    restored the original PKGBUILD")
-
-    print(f"    error: {last_error}")
+    say("restored the original PKGBUILD", always=True)
+    say(last_error, always=True)
     return "failed"
 
 
@@ -954,24 +955,24 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _print_result_block(result: Result, status: str, quiet: bool) -> None:
+def _print_result_block(step: str, result: Result, status: str, quiet: bool) -> None:
     if quiet and not (result.has_errors or result.has_warnings):
         return
 
-    print(f"  {result.name:<28} {status}")
+    print(f"[{step}] {result.name:<28} {status}")
 
     for problem in result.problems:
         for line in problem.splitlines():
-            print(f"      ERROR: {line}")
+            print(f"[{step}]     ERROR: {line}")
 
     for warning in result.warnings:
-        print(f"      warning: {warning}")
+        print(f"[{step}]     warning: {warning}")
 
 
 def report_validate(results: list[Result], quiet: bool) -> None:
     for result in results:
         status: str = "INVALID" if result.problems else f"ok        {result.current_version}"
-        _print_result_block(result, status, quiet)
+        _print_result_block("VALIDATE", result, status, quiet)
 
 
 def report_refresh(results: list[Result], quiet: bool) -> None:
@@ -985,7 +986,7 @@ def report_refresh(results: list[Result], quiet: bool) -> None:
         else:
             status = f"ok        {result.current_version}"
 
-        _print_result_block(result, status, quiet)
+        _print_result_block("REFRESH", result, status, quiet)
 
 
 def _env_truthy(name: str) -> bool:
@@ -1068,14 +1069,14 @@ def validate_directories(directories: list[Path], build: bool, quiet: bool) -> i
 
     if not quiet:
         if not have_namcap:
-            print("[PACKAGES] WARNING: namcap is not installed, skipping PKGBUILD linting.")
-            print("[PACKAGES]       Install it with: pacman -S namcap")
+            print("[VALIDATE] WARNING: namcap is not installed, skipping PKGBUILD linting.")
+            print("[VALIDATE]       Install it with: pacman -S namcap")
         elif not build:
-            print("[PACKAGES] NOTE: pass --build to let namcap audit 'depends'.")
+            print("[VALIDATE] NOTE: pass --build to let namcap audit 'depends'.")
 
     inner_quiet: bool = quiet or len(directories) > 1
     worker = partial(validate_package, build=build, have_namcap=have_namcap, quiet=inner_quiet)
-    results: list[Result] = map_package_dirs(directories, worker, "PACKAGES", quiet, heavy=build)
+    results: list[Result] = map_package_dirs(directories, worker, "VALIDATE", quiet, heavy=build)
 
     report_validate(results, quiet)
 
@@ -1083,11 +1084,11 @@ def validate_directories(directories: list[Path], build: bool, quiet: bool) -> i
     warned: list[Result] = [result for result in results if result.has_warnings]
 
     if errored:
-        print(f"[PACKAGES] ERROR: {len(errored)} of {len(results)} custom package(s) will not build.")
+        print(f"[VALIDATE] ERROR: {len(errored)} of {len(results)} custom package(s) will not build.")
     elif warned:
-        print(f"[PACKAGES] WARNING: {len(warned)} of {len(results)} custom package(s) need attention.")
+        print(f"[VALIDATE] WARNING: {len(warned)} of {len(results)} custom package(s) need attention.")
     elif not quiet:
-        print("[PACKAGES] SUCCESS: All custom packages are valid.")
+        print("[VALIDATE] SUCCESS: All custom packages are valid.")
 
     return _exit_status(results)
 
@@ -1124,7 +1125,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 
     if not directories:
         if not args.quiet:
-            print("[PACKAGES] No custom packages found.")
+            print("[VALIDATE] No custom packages found.")
         return EXIT_OK
 
     return validate_directories(directories, args.build, args.quiet)
@@ -1135,12 +1136,12 @@ def cmd_refresh(args: argparse.Namespace) -> int:
 
     if not directories:
         if not args.quiet:
-            print("[PACKAGES] No custom packages found.")
+            print("[REFRESH] No custom packages found.")
         return EXIT_OK
 
     inner_quiet: bool = args.quiet or len(directories) > 1
     worker = partial(refresh_package, quiet=inner_quiet)
-    results: list[Result] = map_package_dirs(directories, worker, "PACKAGES", args.quiet)
+    results: list[Result] = map_package_dirs(directories, worker, "REFRESH", args.quiet)
 
     report_refresh(results, args.quiet)
 
@@ -1149,21 +1150,48 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     errored: list[Result] = [result for result in results if result.has_errors]
 
     if errored:
-        print(f"[PACKAGES] ERROR: {len(errored)} of {len(results)} package(s) could not be validated.")
+        print(f"[REFRESH] ERROR: {len(errored)} of {len(results)} package(s) could not be validated.")
     elif outdated:
-        print(f"[PACKAGES] WARNING: {len(outdated)} of {len(results)} package(s) are outdated.")
+        print(f"[REFRESH] WARNING: {len(outdated)} of {len(results)} package(s) are outdated.")
     elif warned:
-        print(f"[PACKAGES] WARNING: {len(warned)} of {len(results)} package(s) need attention.")
+        print(f"[REFRESH] WARNING: {len(warned)} of {len(results)} package(s) need attention.")
     elif not args.quiet:
-        print("[PACKAGES] SUCCESS: All custom packages are current.")
+        print("[REFRESH] SUCCESS: All custom packages are current.")
 
     return _exit_status(results)
+
+
+def _print_update_summary(grouped: dict[str, list[str]], total: int, dry_run: bool, quiet: bool) -> None:
+    """
+    One summary of an update run.
+
+    Counts every outcome. Packages that changed, were skipped, need a manual edit, or failed are named
+    on their own line so a count is not the only record of which package it was.
+    """
+    labels: dict[str, str] = {
+        "updated": "would update" if dry_run else "updated",
+        "current": "current",
+        "skipped": "skipped",
+        "needs-manual": "needs-manual",
+        "failed": "failed",
+    }
+    order: tuple[str, ...] = ("updated", "current", "skipped", "needs-manual", "failed")
+
+    if not quiet:
+        parts: list[str] = [f"{len(grouped[key])} {labels[key]}" for key in order if grouped[key]]
+        print(f"[UPDATE] Done: {', '.join(parts)} out of {total} package(s).")
+
+    for key in ("updated", "skipped", "needs-manual", "failed"):
+        names: list[str] = grouped[key]
+
+        if names:
+            print(f"[UPDATE] {labels[key]}: {', '.join(names)}")
 
 
 def cmd_update(args: argparse.Namespace) -> int:
     if os.geteuid() == 0:
         print("[UPDATE] ERROR: run this as a normal user, not root. makepkg/updpkgsums refuse root,")
-        print("         and a root edit would change PKGBUILD ownership under your repo.")
+        print("[UPDATE]        and a root edit would change PKGBUILD ownership under your repo.")
         return EXIT_ERROR
 
     for tool in ("makepkg", "updpkgsums"):
@@ -1178,7 +1206,13 @@ def cmd_update(args: argparse.Namespace) -> int:
             print("[UPDATE] No custom packages found.")
         return EXIT_OK
 
-    outcomes: dict[str, int] = {"current": 0, "updated": 0, "skipped": 0, "needs-manual": 0, "failed": 0}
+    grouped: dict[str, list[str]] = {
+        "current": [],
+        "updated": [],
+        "skipped": [],
+        "needs-manual": [],
+        "failed": [],
+    }
     updated_directories: list[Path] = []
 
     def run_update(directory: Path) -> tuple[Path, str]:
@@ -1203,29 +1237,18 @@ def cmd_update(args: argparse.Namespace) -> int:
             update_results = list(pool.map(run_update, directories))
 
     for directory, outcome in update_results:
-        outcomes[outcome] += 1
+        grouped[outcome].append(directory.name)
 
-        if outcome == "updated":
-            print(f"[UPDATE] {directory.name}: {'would update' if args.dry_run else 'updated'}")
-            if not args.dry_run:
-                updated_directories.append(directory)
+        if outcome == "updated" and not args.dry_run:
+            updated_directories.append(directory)
 
-    total: int = len(directories)
-
-    if not args.quiet:
-        parts: list[str] = []
-
-        for key in ("updated", "current", "skipped", "needs-manual", "failed"):
-            if outcomes[key]:
-                parts.append(f"{outcomes[key]} {key}")
-
-        print(f"[UPDATE] Done: {', '.join(parts)} out of {total} package(s).")
+    _print_update_summary(grouped, len(directories), args.dry_run, args.quiet)
 
     update_exit: int = EXIT_OK
 
-    if outcomes["failed"]:
+    if grouped["failed"]:
         update_exit = EXIT_ERROR
-    elif outcomes["needs-manual"]:
+    elif grouped["needs-manual"]:
         update_exit = EXIT_WARNING
 
     if _should_validate_after_update(updated_directories, args.dry_run, args.quiet):
