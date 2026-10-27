@@ -1,0 +1,36 @@
+# Maintainer: NosArch
+#
+# nosarch-upstream: regex https://api.github.com/repos/MoonshotAI/kimi-code/releases/latest "tag_name"\s*:\s*"@moonshot-ai/kimi-code@([0-9]+\.[0-9]+\.[0-9]+)"
+# Release tags are @moonshot-ai/kimi-code@<version>, which the github directive's v-prefix strip does not parse.
+
+pkgname=kimi-code-nosarch
+pkgdesc="Kimi Code - Moonshot AI's agentic coding CLI"
+pkgver=2.3.3
+pkgrel=1
+url="https://github.com/MoonshotAI/kimi-code"
+license=('MIT')
+
+arch=('x86_64')
+depends=('bash' 'gcc-libs' 'glibc')
+options=('!strip' '!debug')
+provides=('kimi-code')
+# kimi-cli and kimi-cli-bin also install /usr/bin/kimi.
+conflicts=('kimi-code' 'kimi-code-bin' 'kimi-cli' 'kimi-cli-bin')
+source=(
+    "$pkgname-$pkgver.tar.gz::https://github.com/MoonshotAI/kimi-code/releases/download/%40moonshot-ai/kimi-code%40$pkgver/kimi-code-linux-x64.tar.gz"
+    "LICENSE::https://raw.githubusercontent.com/MoonshotAI/kimi-code/%40moonshot-ai%2Fkimi-code%40$pkgver/LICENSE"
+    "kimi-wrapper.sh"
+)
+sha256sums=('0e4a766d38e5202a2413b8517bd4b3a2c00486327a6e231c98f99a0bbf7422e1'
+            '23cc68e17992e0b512ae2e80afc5787d7d8e0fbfbdb4fff54ec0245508fa400e'
+            'fef0e06cc5f1921e609edf795345623dad76921c4f458838f630203d9be6ead9')
+
+package() {
+    install -Dm755 "$srcdir/kimi" "$pkgdir/opt/$pkgname/kimi"
+
+    # Self-update block:
+    # KIMI_CODE_NO_AUTO_UPDATE disables the update preflight; `kimi upgrade` and `kimi update` are refused by name.
+    install -Dm755 "$srcdir/kimi-wrapper.sh" "$pkgdir/usr/bin/kimi"
+
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
