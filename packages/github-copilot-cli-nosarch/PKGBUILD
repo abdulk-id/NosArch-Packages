@@ -4,7 +4,7 @@
 
 pkgname=github-copilot-cli-nosarch
 pkgdesc="GitHub Copilot CLI - Copilot coding agent in your terminal"
-pkgver=1.0.104
+pkgver=1.0.105
 pkgrel=1
 url="https://github.com/github/copilot-cli"
 license=('LicenseRef-GitHub-Copilot-CLI')
@@ -19,7 +19,7 @@ source=(
     "LICENSE.md::https://raw.githubusercontent.com/github/copilot-cli/v$pkgver/LICENSE.md"
     "copilot-wrapper.sh"
 )
-sha256sums=('fa9722665f2c670aa6ce26f1eb30fbfe7ed0177606bf61c21125855345c9c447'
+sha256sums=('aba1f06f27bc0447656647f76e0a4cf58b4b2a341c75ff04a750982b6aeb6bd2'
             'c694e2d9b3f3bb40704ca9bdc823dc90269999ab4c013dfd8a52c407046074b4'
             '08d1592317ca3586295353075164f52ad42a2dea781e891d3053dcc2da20958c')
 

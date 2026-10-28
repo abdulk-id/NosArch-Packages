@@ -6,7 +6,7 @@
 
 pkgname=claude-desktop-nosarch
 pkgdesc="Official Claude AI desktop app from Anthropic — Chat, Cowork, and Claude Code"
-pkgver=3.6556.2
+pkgver=4.29.0
 pkgrel=1
 url="https://claude.com/download"
 license=('LicenseRef-Proprietary')
@@ -32,7 +32,7 @@ source=(
     "$pkgname-$pkgver.deb::https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${pkgver}_amd64.deb"
 )
 sha256sums=('80bc8af4bf13f3627109742d441ce42f7976f176b6b60e772a244d30ce1c04a2'
-            '0f6ed1f2845c30419b8545a8320676d7464a19f625e05e02919238aa6978ecb4')
+            '4aa0f763d6c05ac79502392dd50f5d7f5c455b2f0a405d5bdf1554acd8342a89')
 
 package() {
     # Unpack the Debian payload with libarchive, preserving upstream's FHS layout.
