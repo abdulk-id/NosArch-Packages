@@ -52,7 +52,7 @@ import tempfile
 import threading
 import time
 import urllib.error
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, unquote, urljoin, urlparse
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -705,6 +705,47 @@ def _tokenize(url: str) -> list[str]:
     return [token for token in re.split(r"[^0-9A-Za-z]+", url) if token]
 
 
+def _download_filename(url: str) -> str | None:
+    """
+    The file this URL fetches, or None when the URL is a directory prefix.
+
+    A `file=` query value wins over the last path segment. That is how Muse Code
+    names `muse-x86-linux` and `manifest.json` on the same download endpoint.
+    """
+    parsed = urlparse(url)
+    query_file: str = parse_qs(parsed.query).get("file", [""])[0]
+
+    if query_file:
+        return query_file
+
+    if parsed.path.endswith("/"):
+        return None
+
+    name: str = unquote(parsed.path.rsplit("/", 1)[-1])
+    return name or None
+
+
+def _same_download_name(old: str, new: str, variables: dict[str, str]) -> bool:
+    """
+    True when two URLs name the same file.
+
+    A `_commit` (or similar) embedded in the name may differ. A different token
+    count is a different file: `muse-x86-linux` is not `manifest.json`.
+    """
+    if old == new:
+        return True
+
+    old_tokens: list[str] = _tokenize(old)
+    new_tokens: list[str] = _tokenize(new)
+
+    if len(old_tokens) != len(new_tokens):
+        return False
+
+    values: set[str] = set(variables.values())
+
+    return all(left == right or left in values for left, right in zip(old_tokens, new_tokens))
+
+
 def _flatten_strings(value: Any) -> Iterator[str]:
     if isinstance(value, str):
         yield value
@@ -736,6 +777,10 @@ def _sync_json_variables(
     Each source URL the PKGBUILD evaluates to is matched against the URL fields of
     the endpoint response. A segment that changed between them is either a variable
     we can rewrite (`_name`'s old value was that segment) or something to do by hand.
+
+    A URL that names a different file is not a candidate. Muse Code's channel JSON
+    only carries `manifest.json`, beside the `muse-x86-linux` binary the PKGBUILD
+    fetches; pairing those two reports a filename change that did not happen.
     """
     try:
         if body is None:
@@ -760,11 +805,22 @@ def _sync_json_variables(
             continue
 
         old_tokens: list[str] = _tokenize(old_url)
+        old_name: str | None = _download_filename(old_url)
 
         best: str | None = None
         best_score: int = 0
 
         for candidate in new_urls:
+            new_name: str | None = _download_filename(candidate)
+
+            # A directory prefix has no filename; keep it so a `_commit` in the path still syncs.
+            if (
+                old_name is not None
+                and new_name is not None
+                and not _same_download_name(old_name, new_name, variables)
+            ):
+                continue
+
             score: int = sum(1 for old, new in zip(old_tokens, _tokenize(candidate)) if old == new)
 
             if score > best_score:
