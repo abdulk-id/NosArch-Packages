@@ -1,0 +1,51 @@
+# Maintainer: NosArch
+#
+# nosarch-upstream: github Morganamilo/paru
+
+pkgname=paru-nosarch
+pkgdesc="Feature packed AUR helper"
+pkgver=2.2.0
+pkgrel=1
+url="https://github.com/Morganamilo/paru"
+license=('GPL-3.0-or-later')
+
+arch=('x86_64')
+backup=('etc/paru.conf')
+depends=('git' 'glibc' 'openssl' 'pacman>=7.1')
+optdepends=(
+    'bat: colored pkgbuild printing'
+    'devtools: build in chroot and downloading pkgbuilds'
+    'sudo: privilege elevation'
+    'doas: privilege elevation'
+)
+options=('!strip' '!debug')
+provides=('paru')
+conflicts=('paru' 'paru-bin' 'paru-git')
+source=(
+    "$pkgname-$pkgver.tar.zst::https://github.com/Morganamilo/paru/releases/download/v$pkgver/paru-v$pkgver-x86_64.tar.zst"
+    "LICENSE::https://raw.githubusercontent.com/Morganamilo/paru/v$pkgver/LICENSE"
+)
+sha256sums=('52fc01ebd5ad120c19e0f879b0c262f3c81c58f956dba2f0d700457e1aa846cf'
+            '589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2')
+
+package() {
+    install -Dm755 "$srcdir/paru" "$pkgdir/opt/$pkgname/paru"
+
+    install -d "$pkgdir/usr/bin"
+    ln -s "/opt/$pkgname/paru" "$pkgdir/usr/bin/paru"
+
+    install -Dm644 "$srcdir/paru.conf" "$pkgdir/etc/paru.conf"
+
+    install -Dm644 "$srcdir/completions/bash" "$pkgdir/usr/share/bash-completion/completions/paru"
+    install -Dm644 "$srcdir/completions/zsh" "$pkgdir/usr/share/zsh/site-functions/_paru"
+    install -Dm644 "$srcdir/completions/fish" "$pkgdir/usr/share/fish/vendor_completions.d/paru.fish"
+
+    install -Dm644 "$srcdir/man/paru.8" "$pkgdir/usr/share/man/man8/paru.8"
+    install -Dm644 "$srcdir/man/paru.conf.5" "$pkgdir/usr/share/man/man5/paru.conf.5"
+
+    for mo in "$srcdir"/locale/*/LC_MESSAGES/paru.mo; do
+        install -Dm644 "$mo" "$pkgdir/usr/share/locale/${mo#$srcdir/locale/}"
+    done
+
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
