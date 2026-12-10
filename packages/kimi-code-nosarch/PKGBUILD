@@ -1,11 +1,12 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: regex https://api.github.com/repos/MoonshotAI/kimi-code/releases/latest "tag_name"\s*:\s*"@moonshot-ai/kimi-code@([0-9]+\.[0-9]+\.[0-9]+)"
-# Release tags are @moonshot-ai/kimi-code@<version>, which the github directive's v-prefix strip does not parse.
+# nosarch-upstream: regex https://api.github.com/repos/MoonshotAI/kimi-code/releases?per_page=100 @moonshot-ai/kimi-code@([0-9]+\.[0-9]+\.[0-9]+)"
+# The repo publishes the CLI and desktop app together, and the latest release is often the desktop one. Scan the
+# release list for the CLI's stable tag; the release tags are not v-prefixed, so the github directive cannot parse them.
 
 pkgname=kimi-code-nosarch
 pkgdesc="Kimi Code - Moonshot AI's agentic coding CLI"
-pkgver=2.3.3
+pkgver=2.9.1
 pkgrel=1
 url="https://github.com/MoonshotAI/kimi-code"
 license=('MIT')
@@ -21,7 +22,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/MoonshotAI/kimi-code/%40moonshot-ai%2Fkimi-code%40$pkgver/LICENSE"
     "kimi-wrapper.sh"
 )
-sha256sums=('0e4a766d38e5202a2413b8517bd4b3a2c00486327a6e231c98f99a0bbf7422e1'
+sha256sums=('a7200042b866fb4612fb57e4dfc93fb543206b09dd58ecfcf78609521add4f88'
             '23cc68e17992e0b512ae2e80afc5787d7d8e0fbfbdb4fff54ec0245508fa400e'
             'fef0e06cc5f1921e609edf795345623dad76921c4f458838f630203d9be6ead9')
 

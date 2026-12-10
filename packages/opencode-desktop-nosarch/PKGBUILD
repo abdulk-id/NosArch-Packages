@@ -4,7 +4,7 @@
 
 pkgname=opencode-desktop-nosarch
 pkgdesc="Open source AI coding agent desktop app"
-pkgver=1.19.4
+pkgver=2.5.1
 pkgrel=1
 url="https://opencode.ai"
 license=('MIT')
@@ -20,7 +20,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/anomalyco/opencode/v$pkgver/LICENSE"
 )
 sha256sums=(
-    '6f4b8ebe720b564157919364e1e72d5b8ec44a013cd2a58b4ec679b0805a8307'
+    '9c0b7bb8da25c628a7dec41779d242b0fc330a6577238e29d382eb636324d3f2'
     '625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b'
 )
 
@@ -33,11 +33,11 @@ package() {
     # Without app-update.yml, electron-updater has no feed and cannot replace the pacman-managed install.
     rm -f "$pkgdir/opt/OpenCode/resources/app-update.yml"
 
-    # Named `opencode-desktop` rather than upstream's `ai.opencode.desktop` so `uwsm app` passes
+    # Point the shipped desktop entries at a stable, suffix-free launcher name.
     install -d "$pkgdir/usr/bin"
-    ln -s /opt/OpenCode/ai.opencode.desktop "$pkgdir/usr/bin/opencode-desktop"
+    ln -s /opt/OpenCode/ai.opencode "$pkgdir/usr/bin/opencode-desktop"
 
-    sed --in-place 's|^Exec=/opt/OpenCode/ai\.opencode\.desktop|Exec=opencode-desktop|' \
+    sed --in-place 's|^Exec=/opt/OpenCode/ai\.opencode |Exec=opencode-desktop |' \
         "$pkgdir"/usr/share/applications/*.desktop
 
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

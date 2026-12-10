@@ -4,7 +4,7 @@
 
 pkgname=paru-nosarch
 pkgdesc="Feature packed AUR helper"
-pkgver=2.2.0
+pkgver=2.2.1
 pkgrel=1
 url="https://github.com/Morganamilo/paru"
 license=('GPL-3.0-or-later')
@@ -25,7 +25,7 @@ source=(
     "$pkgname-$pkgver.tar.zst::https://github.com/Morganamilo/paru/releases/download/v$pkgver/paru-v$pkgver-x86_64.tar.zst"
     "LICENSE::https://raw.githubusercontent.com/Morganamilo/paru/v$pkgver/LICENSE"
 )
-sha256sums=('52fc01ebd5ad120c19e0f879b0c262f3c81c58f956dba2f0d700457e1aa846cf'
+sha256sums=('dca66fdd2b7c8e0ceff1133dbf5ba552cfa486af88f807170dd9b6ca0909d745'
             '589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2')
 
 package() {

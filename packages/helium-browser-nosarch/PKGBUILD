@@ -4,7 +4,7 @@
 
 pkgname=helium-browser-nosarch
 pkgdesc="Private, fast, and honest web browser based on Chromium"
-pkgver=0.20.1.1
+pkgver=0.22.7.1
 pkgrel=1
 url="https://github.com/imputnet/helium-linux"
 license=('GPL-3.0-only AND BSD-3-Clause')
@@ -38,10 +38,10 @@ sha256sums=(
     '9539b394e4179952698894bd62ef6566b6804ab0ff360dcf3a511cfaf7f78c4d'
 )
 sha256sums_x86_64=(
-    '2023fa44cefa0fbd3e19071c87e90d61275f08ba8f5b48d58c235215565e9b53'
+    '793ccefe1c1890230adcd8da7f7b2dc993ebb3ad60cd175921cdc5778207dccd'
 )
 sha256sums_aarch64=(
-    '211a95e10960d62b376751920fbb93cdff051f5bfcfa136b52e970f4e6963577'
+    '058c62cdef4a96c46b6d7dec2594ce834d79ca4f966a0c61d8bb72736d26b0cb'
 )
 
 prepare() {

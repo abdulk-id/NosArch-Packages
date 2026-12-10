@@ -4,7 +4,7 @@
 
 pkgname=grok-build-nosarch
 pkgdesc="Grok Build - xAI's terminal-based AI coding agent"
-pkgver=1.0.70
+pkgver=1.0.106
 pkgrel=1
 url="https://x.ai/cli"
 license=('Apache-2.0')
@@ -20,7 +20,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/xai-org/grok-build/main/LICENSE"
 )
 sha256sums=(
-    '22d281c5964c5444147328096ba2a221f3f0874c6858e27c825656a80f6e58e9'
+    '73e6e0dcb737e85ead1f463073fae12662262493e4bbc4df5368042ae0bfa1cd'
     '116f7778b9802e569b7fa3a532b17bd80eb13c67837def01eed093d4ea472f28'
 )
 

@@ -4,7 +4,7 @@
 
 pkgname=hermes-agent-nosarch
 pkgdesc="Hermes Agent - self-improving AI agent by Nous Research"
-pkgver=0.22.5
+pkgver=1.0.0
 pkgrel=1
 url="https://github.com/NousResearch/hermes-agent"
 license=('MIT')
@@ -38,13 +38,16 @@ makedepends=('cmake' 'gcc' 'npm')
 options=('!strip' '!debug')
 provides=('hermes' 'hermes-agent' 'hermes-desktop' 'hermes-agent-desktop')
 conflicts=('hermes' 'hermes-agent' 'hermes-desktop' 'hermes-agent-desktop')
+_pnpmver=12.15.0
 source=(
     "$pkgname-$pkgver.tar.gz::https://github.com/NousResearch/hermes-agent/archive/refs/tags/v$pkgver.tar.gz"
+    "$pkgname-$pkgver-pnpm.tgz::https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-$_pnpmver.tgz"
     "hermes-wrapper.sh"
     "hermes-desktop.sh"
     "com.nousresearch.hermes.desktop"
 )
-sha256sums=('a8f67e5ec14fea681acef6cc7ff1553f002bb6101fd2df22bfdd4b7eecc54eb2'
+sha256sums=('e3f586ad2fa3fb701b945c900c15c2d78db439b18492da530fc31dff209e4098'
+            '402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca'
             'b8d4aec2a603a8f2f7278062e0a46d199f60245a8036ade5807fca08dbf32b35'
             '3eba54d3bed890a54b893bcf167d6998960aa37d1b26907da0fddaf10c14d196'
             'a93c298abdfab21d8050c38b0e9179081b1816f35084bc3f21007fe9f122e8d0')
@@ -84,7 +87,7 @@ build() {
         /usr/bin/python3 -m pm.build_env --source "$srctree" --python /usr/bin/python3 \
         --out "$payload/venv" --sealed \
         --extra all --extra messaging --extra anthropic --extra edge-tts --extra ddgs \
-        --extra doc-extract --extra feishu --extra matrix --extra dingtalk --extra wecom \
+        --extra doc-extract --extra feishu --extra matrix \
         --extra teams --extra google-chat
 
     # PM's independent dependency graph. The assembler needs one to bind the runtime to, and it
@@ -108,6 +111,13 @@ if len(sites) != 1:
     {"python": "bin/python", "sitePackages": sites[0].relative_to(runtime).as_posix()}
 ))
 EOF
+
+    # Upstream pins pnpm 12.15.0 in pm/lock.json; the distro's newer pnpm is rejected by the build scripts.
+    local pnpm_dir="$srcdir/.build/pnpm"
+    mkdir -p "$pnpm_dir"
+    bsdtar -xf "$srcdir/$pkgname-$pkgver-pnpm.tgz" -C "$pnpm_dir"
+    chmod +x "$pnpm_dir/package/pnpm"
+    export PATH="$pnpm_dir/package:$PATH"
 
     # Frontend products, compiled exactly as the vendor's Docker image compiles them.
     node "$srctree/scripts/build/node-deps.mjs" --source "$srctree" --workspace ui-tui --workspace web \
@@ -167,7 +177,7 @@ out.write_text(json.dumps({
     "pm_runtime": str(build / "pm-runtime"),
     "bin_dir": "libexec",
     "resources": {name: str(source / name) for name in
-                  ("skills", "optional-skills", "plugins", "locales", "optional-mcps")},
+                  ("skills", "optional-skills", "plugins", "locales")},
     "frontends": {"tui": str(products / "tui"), "web": str(products / "web")},
     "stamp": str(build / "install-stamp.json"),
     "ref": ref,

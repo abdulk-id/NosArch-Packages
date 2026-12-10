@@ -6,7 +6,7 @@
 
 pkgname=claude-desktop-nosarch
 pkgdesc="Official Claude AI desktop app from Anthropic — Chat, Cowork, and Claude Code"
-pkgver=4.29.0
+pkgver=18.57950.2
 pkgrel=1
 url="https://claude.com/download"
 license=('LicenseRef-Proprietary')
@@ -27,12 +27,16 @@ optdepends=('gnome-keyring: credential storage via Secret Service (GNOME)'
 options=('!strip' '!debug')
 provides=('claude-desktop')
 conflicts=('claude' 'claude-desktop' 'claude-desktop-bin')
+_edk2ver=202611-1
+noextract=("edk2-ovmf-$_edk2ver.pkg.tar.zst")
 source=(
     "claude-desktop.sh"
     "$pkgname-$pkgver.deb::https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${pkgver}_amd64.deb"
+    "edk2-ovmf-$_edk2ver.pkg.tar.zst::https://archive.archlinux.org/packages/e/edk2-ovmf/edk2-ovmf-$_edk2ver-any.pkg.tar.zst"
 )
 sha256sums=('80bc8af4bf13f3627109742d441ce42f7976f176b6b60e772a244d30ce1c04a2'
-            '4aa0f763d6c05ac79502392dd50f5d7f5c455b2f0a405d5bdf1554acd8342a89')
+            'de426079f44620487d159b368d3129ebd6bd88d9756ef9dceb4104896dbbb8f4'
+            'dd49c4a4e9369b6f32ec28f70dcbb22203e8d507b323dbacec0974c4de57ec58')
 
 package() {
     # Unpack the Debian payload with libarchive, preserving upstream's FHS layout.
@@ -50,12 +54,18 @@ package() {
     # lintian is Debian's linter; unused on Arch.
     rm -rf "$pkgdir/usr/share/lintian"
 
-    # Cowork compatibility shims: map Debian paths to Arch install locations.
-    ln -s ../lib/virtiofsd "$pkgdir/usr/bin/virtiofsd"
+    # Cowork probes Debian's paths; point them at the bundled virtiofsd and at the firmware below.
+    ln -s ../lib/claude-desktop/resources/virtiofsd "$pkgdir/usr/bin/virtiofsd"
 
-    install -d "$pkgdir/usr/share/edk2"
-    ln -s x64/OVMF_CODE.4m.fd "$pkgdir/usr/share/edk2/OVMF_CODE_4M.fd"
-    ln -s x64/OVMF_VARS.4m.fd "$pkgdir/usr/share/edk2/OVMF_VARS_4M.fd"
+    install -d "$pkgdir/usr/share/edk2/x64"
+    bsdtar -xOf "$srcdir/edk2-ovmf-$_edk2ver.pkg.tar.zst" usr/share/edk2/x64/OVMF_CODE.4m.fd \
+        > "$pkgdir/usr/share/edk2/x64/OVMF_CODE.4m.fd"
+    bsdtar -xOf "$srcdir/edk2-ovmf-$_edk2ver.pkg.tar.zst" usr/share/edk2/x64/OVMF_VARS.4m.fd \
+        > "$pkgdir/usr/share/edk2/x64/OVMF_VARS.4m.fd"
+
+    install -d "$pkgdir/usr/share/OVMF"
+    ln -s ../edk2/x64/OVMF_CODE.4m.fd "$pkgdir/usr/share/OVMF/OVMF_CODE_4M.fd"
+    ln -s ../edk2/x64/OVMF_VARS.4m.fd "$pkgdir/usr/share/OVMF/OVMF_VARS.4m.fd"
 
     install -Dm644 "$pkgdir/usr/share/doc/claude-desktop/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

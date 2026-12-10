@@ -4,14 +4,14 @@
 
 pkgname=t3code-cli-nosarch
 pkgdesc="Run the T3 Code server and web client"
-pkgver=0.1.3
+pkgver=0.1.15
 pkgrel=1
 url="https://t3.codes"
 license=('MIT')
 
 arch=('x86_64')
 # shadow: runuser in the libalpm hook helper
-depends=('bash' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'nodejs' 'shadow')
+depends=('bash' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'nodejs' 'shadow' 'vulkan-icd-loader')
 options=('!strip' '!debug')
 source=(
     "$pkgname-$pkgver.tar.gz::https://github.com/pingdotgg/t3code/releases/download/v$pkgver/t3-$pkgver-linux-x64.tar.gz"
@@ -23,7 +23,7 @@ source=(
     "60-t3code-cli-nosarch-service-remove.hook"
     "t3code-server.desktop"
 )
-sha256sums=('63cd0f0547eef62bb4ece27fa779bbf9e2ba8531cc68542568ba9e78838dc684'
+sha256sums=('ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4'
             '935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43'
             'a3921bf3eaa3b2c1aef53c10c1cef3e36371cf202e5acd1d91f00191cc937a32'
             'a3f7381997cd13301675556995f2f00d36bd47fe17bd76b267c43950ad062331'

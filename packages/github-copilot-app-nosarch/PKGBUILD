@@ -4,13 +4,13 @@
 
 pkgname=github-copilot-app-nosarch
 pkgdesc="Agent-native desktop app for finding, running, steering and landing work on GitHub"
-pkgver=1.1.33
+pkgver=1.6.2
 pkgrel=1
 url="https://github.com/github/app"
 license=('LicenseRef-GitHub-Copilot-App')
 
 arch=('x86_64')
-depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'hicolor-icon-theme' 'libpulse' 'alsa-lib')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'hicolor-icon-theme' 'libpulse' 'alsa-lib' 'openssl-3')
 options=('!strip' '!debug')
 provides=('github-copilot-app')
 conflicts=('github-copilot-app' 'github-copilot-app-bin' 'github-copilot-app-appimage' 'github-copilot-bin')
@@ -19,7 +19,7 @@ source=(
     "License.md::https://raw.githubusercontent.com/github/app/v$pkgver/License.md"
 )
 sha256sums=(
-    '56d51c6eba14e285bff0bd98ae3f7d6538dee544f4b67cf213ade5d3c15805e4'
+    '954808a851989d562ddb23a34612a6ecd51894f460140d6012dd592948f6311b'
     'eabc2f07ec11338d4c6bd732b5975798ca98b3dd50abf6c520f2dc54215bc7d7'
 )
 
