@@ -4,7 +4,7 @@
 
 pkgname=zeron-nosarch
 pkgdesc="A native control plane for Claude Code, Codex, Cursor, Devin and other coding agents."
-pkgver=0.3.29
+pkgver=0.3.30
 pkgrel=1
 url="https://zeron.sh/"
 license=('MIT')
@@ -18,7 +18,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/zeronsh/zeron/v$pkgver/LICENSE"
 )
 sha256sums=(
-    '7b1e16e5456862ba82cb1f2436d29f733b9aa69880caba42c9798d6321280f12'
+    '878ae6d2ad4215ddeb53d166634dfd2651deb15c715d49e151ade846ccf14aae'
     'e776600f641baae3fd37387829b40fe2d7c12d01785dc8b846658b7cbb0342e3'
 )
 

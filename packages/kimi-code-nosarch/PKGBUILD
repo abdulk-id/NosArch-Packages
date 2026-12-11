@@ -6,7 +6,7 @@
 
 pkgname=kimi-code-nosarch
 pkgdesc="Kimi Code - Moonshot AI's agentic coding CLI"
-pkgver=2.9.1
+pkgver=2.10.0
 pkgrel=1
 url="https://github.com/MoonshotAI/kimi-code"
 license=('MIT')
@@ -22,7 +22,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/MoonshotAI/kimi-code/%40moonshot-ai%2Fkimi-code%40$pkgver/LICENSE"
     "kimi-wrapper.sh"
 )
-sha256sums=('a7200042b866fb4612fb57e4dfc93fb543206b09dd58ecfcf78609521add4f88'
+sha256sums=('13befcae7118ea8a76e0164b2cbd9eb77264b0770587c3970d5101af0364fce3'
             '23cc68e17992e0b512ae2e80afc5787d7d8e0fbfbdb4fff54ec0245508fa400e'
             'fef0e06cc5f1921e609edf795345623dad76921c4f458838f630203d9be6ead9')
 

@@ -4,7 +4,7 @@
 
 pkgname=cursor-desktop-nosarch
 pkgdesc="AI-First Coding environment"
-pkgver=3.33.38
+pkgver=3.34.8
 pkgrel=1
 url="https://cursor.com"
 license=('LicenseRef-Cursor-EULA')
@@ -16,12 +16,12 @@ depends=('alsa-lib' 'at-spi2-core' 'bash' 'cairo' 'cups' 'dbus' 'expat' 'gcc-lib
 options=('!strip' '!debug')
 provides=('cursor')
 conflicts=('cursor' 'cursor-bin' 'cursor-appimage' 'cursor-nosarch')
-_commit=a8bfc87b85413db79ee7568771c0de26b85f5150
+_commit=c46d33c724e6701d300a14fedf90b9b3af416377
 source=(
     "$pkgname-$pkgver.deb::https://downloads.cursor.com/production/$_commit/linux/x64/deb/amd64/deb/cursor_${pkgver}_amd64.deb"
     "cursor-agent-no-selfinstall.patch"
 )
-sha256sums=('e033b435e9b7e89fb72bada31112166d2c7236bab5ff000c42ff006b7b828b23'
+sha256sums=('0eefcd8183a33e765f4daa460480b71b3124932635990b77eadb3792900d0fc2'
             'f82a57004c5c2a1cec85dede582eccf5be50826cc108ccf9b81345085bb1a8b5')
 
 package() {

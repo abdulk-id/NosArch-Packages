@@ -831,6 +831,45 @@ def _sync_json_variables(
         if best is None or best_score < 4:
             continue
 
+        # A variable whose value contains a separator (Devin's two-part `_commit`)
+        # tokenizes into several segments and shifts the positional comparison below.
+        # Such a value is one whole path segment, so sync it using the segment before
+        # it as an anchor instead of by token position.
+        synced_segment: bool = False
+
+        for name, value in variables.items():
+            if "-" not in value or value not in old_url:
+                continue
+
+            anchor: str = old_url[: old_url.index(value)].rstrip("/").rsplit("/", 1)[-1] + "/"
+
+            if not anchor.strip("/"):
+                continue
+
+            start: int = best.find(anchor)
+
+            if start < 0:
+                continue
+
+            start += len(anchor)
+            end: int = best.find("/", start)
+
+            if end < 0:
+                end = len(best)
+
+            new_value: str = best[start:end]
+
+            if not new_value or new_value == value:
+                continue
+
+            text = re.sub(rf"^{name}=.*$", f"{name}={new_value}", text, count=1, flags=re.MULTILINE)
+            variables[name] = new_value
+            synced.append(f"{name}={new_value}")
+            synced_segment = True
+
+        if synced_segment:
+            continue
+
         for old, new in zip(old_tokens, _tokenize(best)):
             if old == new:
                 continue

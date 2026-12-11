@@ -4,7 +4,7 @@
 
 pkgname=crush-nosarch
 pkgdesc="Crush - a glamorous, terminal-first AI assistant for software development"
-pkgver=0.105.0
+pkgver=1.0.0
 pkgrel=1
 url="https://charm.sh"
 license=('LicenseRef-FSL-1.1-MIT')
@@ -16,7 +16,7 @@ options=('!strip' '!debug')
 provides=('crush')
 conflicts=('crush' 'crush-bin')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/charmbracelet/crush/releases/download/v$pkgver/crush_${pkgver}_Linux_x86_64.tar.gz")
-sha256sums=('6ead7a88f2e947213ce80e4cbd3fe39bfabf30de28c1244d81ac05bd38f2e1ad')
+sha256sums=('0f4b5c737e080a6d85dacc7b947523198732b543c89d98b686bf7a1d5dabb99e')
 
 package() {
     install -Dm755 "$srcdir/crush_${pkgver}_Linux_x86_64/crush" "$pkgdir/opt/$pkgname/crush"

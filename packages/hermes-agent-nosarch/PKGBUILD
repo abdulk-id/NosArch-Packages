@@ -4,7 +4,7 @@
 
 pkgname=hermes-agent-nosarch
 pkgdesc="Hermes Agent - self-improving AI agent by Nous Research"
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 url="https://github.com/NousResearch/hermes-agent"
 license=('MIT')
@@ -46,7 +46,7 @@ source=(
     "hermes-desktop.sh"
     "com.nousresearch.hermes.desktop"
 )
-sha256sums=('e3f586ad2fa3fb701b945c900c15c2d78db439b18492da530fc31dff209e4098'
+sha256sums=('21364a22fea457c4ce3c52beb5e87933bdf19e7cb34e4f24f563b8b7b0ab92d1'
             '402f7045b1e0587acb1542f18d38afbccb6babf3c7451394e6fb3d9f0160c6ca'
             'b8d4aec2a603a8f2f7278062e0a46d199f60245a8036ade5807fca08dbf32b35'
             '3eba54d3bed890a54b893bcf167d6998960aa37d1b26907da0fddaf10c14d196'
