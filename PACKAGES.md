@@ -70,7 +70,7 @@ curl --silent "<endpoint-url>" | python3 -m json.tool
 
 Everything in the returned URL that is not the version has to be copied into the PKGBUILD as well.
 
-> Example: Cursor (`cursor-desktop-nosarch`). Its endpoint returns:
+> Example: Grok Build desktop (`grok-build-nosarch`, whose download still comes from Cursor's CDN). Its endpoint returns:
 >
 > ```json
 > {
@@ -95,8 +95,9 @@ curl --location "<installer-url>" | less
 If the script has changed (a new host, a new file name, a new architecture suffix, a new extra file), update
 `source=()` to match before running `updpkgsums`. Re-read the script when the version jumps a major number.
 
-> Example: Grok Build (`grok-build-nosarch`). `https://x.ai/cli/stable` returns `1.0.41`, and the binary lives at
-> `https://x.ai/cli/grok-$pkgver-linux-x86_64`, so a bump is just `pkgver`.
+> Example: Grok Build TUI (`grok-build-cli-nosarch`). `https://x.ai/cli/unified/latest` returns `2.0.15`, and the
+> compressed binary lives at `https://x.ai/cli/unified/agent-host-$pkgver-linux-x86_64.zst`, so a bump sets `pkgver`
+> and refreshes both checksums. The feed's `.sha256` file names the uncompressed binary, which `build()` verifies.
 
 Watch for sources that don't include the version.
 

@@ -1,52 +1,49 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: text https://x.ai/cli/stable
+# nosarch-upstream: json https://cursor.com/api/download?platform=linux-x64&releaseTrack=stable version
 
 pkgname=grok-build-nosarch
-pkgdesc="Grok Build - xAI's terminal-based AI coding agent"
-pkgver=1.0.106
+pkgdesc="Grok Build - AI-first coding desktop app (formerly Cursor)"
+pkgver=3.34.8
 pkgrel=1
-url="https://x.ai/cli"
-license=('Apache-2.0')
+url="https://grok.com/product/build"
+license=('LicenseRef-Grok-Build')
 
 arch=('x86_64')
-# The release binary is fully statically linked (no ELF NEEDED entries), so it pulls in no shared libraries at runtime.
-depends=()
+depends=('alsa-lib' 'at-spi2-core' 'bash' 'cairo' 'cups' 'dbus' 'expat' 'gcc-libs' 'glib2' 'gtk3'
+         'libxcb' 'libx11' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon'
+         'libxkbfile' 'libxrandr' 'mesa' 'nodejs' 'nspr' 'nss' 'pango' 'systemd-libs' 'xdg-utils')
 options=('!strip' '!debug')
-provides=('grok')
-conflicts=('grok' 'grok-build' 'grok-build-bin')
+provides=('grok-build-desktop' 'cursor')
+conflicts=('grok-build-desktop' 'grok-build-desktop-bin' 'cursor' 'cursor-bin'
+           'cursor-appimage' 'cursor-nosarch' 'cursor-desktop' 'cursor-desktop-bin')
+_commit=c46d33c724e6701d300a14fedf90b9b3af416377
 source=(
-    "$pkgname-$pkgver::https://x.ai/cli/grok-$pkgver-linux-x86_64"
-    "LICENSE::https://raw.githubusercontent.com/xai-org/grok-build/main/LICENSE"
+    "$pkgname-$pkgver.deb::https://downloads.cursor.com/production/$_commit/linux/x64/deb/amd64/deb/cursor_${pkgver}_amd64.deb"
+    "cursor-agent-no-selfinstall.patch"
 )
-sha256sums=(
-    '73e6e0dcb737e85ead1f463073fae12662262493e4bbc4df5368042ae0bfa1cd'
-    '116f7778b9802e569b7fa3a532b17bd80eb13c67837def01eed093d4ea472f28'
-)
-
-build() {
-    chmod +x "$srcdir/$pkgname-$pkgver"
-
-    "$srcdir/$pkgname-$pkgver" completions bash > "$srcdir/grok.bash" || true
-    "$srcdir/$pkgname-$pkgver" completions zsh > "$srcdir/_grok" || true
-    "$srcdir/$pkgname-$pkgver" completions fish > "$srcdir/grok.fish" || true
-}
+sha256sums=('0eefcd8183a33e765f4daa460480b71b3124932635990b77eadb3792900d0fc2'
+            'f82a57004c5c2a1cec85dede582eccf5be50826cc108ccf9b81345085bb1a8b5')
 
 package() {
-    install -Dm755 "$srcdir/$pkgname-$pkgver" "$pkgdir/opt/$pkgname/grok"
+    # Unpack the Debian payload with libarchive (pacman's own dependency; reads .xz natively), preserving upstream's
+    # FHS layout: /usr/share/cursor, the desktop entries, the pixmap icon and the shipped bash completion.
+    bsdtar -xf "$srcdir/$pkgname-$pkgver.deb" -C "$srcdir"
+    bsdtar -xf "$srcdir/data.tar.xz" -C "$pkgdir"
 
+    # The deb ships /usr/bin/grok-build but not /usr/bin/cursor, and its postinst never runs under
+    # pacman. Keep the old `cursor` name as an alias for the current `grok-build` command.
     install -d "$pkgdir/usr/bin"
-    ln -s "/opt/$pkgname/grok" "$pkgdir/usr/bin/grok"
+    ln -s ../share/cursor/bin/cursor "$pkgdir/usr/bin/cursor"
 
-    if [[ -s "$srcdir/grok.bash" ]]; then
-        install -Dm644 "$srcdir/grok.bash" "$pkgdir/usr/share/bash-completion/completions/grok"
-    fi
-    if [[ -s "$srcdir/_grok" ]]; then
-        install -Dm644 "$srcdir/_grok" "$pkgdir/usr/share/zsh/site-functions/_grok"
-    fi
-    if [[ -s "$srcdir/grok.fish" ]]; then
-        install -Dm644 "$srcdir/grok.fish" "$pkgdir/usr/share/fish/vendor_completions.d/grok.fish"
-    fi
+    # Self-update block:
+    # The launcher's `... agent` would curl-pipe-bash into ~/.local/bin; the patch routes to the
+    # pacman-managed grok-build-cli-nosarch instead. Both shipped launchers are identical, so patch
+    # one and copy the result over the other.
+    patch --directory="$pkgdir" --strip=1 --no-backup-if-mismatch \
+        --input="$srcdir/cursor-agent-no-selfinstall.patch"
+    cp "$pkgdir/usr/share/cursor/bin/cursor" "$pkgdir/usr/share/cursor/bin/grok-build"
 
-    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 "$pkgdir/usr/share/cursor/resources/app/LICENSE.txt" \
+        "$pkgdir/usr/share/licenses/$pkgname/LICENSE.txt"
 }

@@ -6,7 +6,7 @@
 
 pkgname=claude-desktop-nosarch
 pkgdesc="Official Claude AI desktop app from Anthropic — Chat, Cowork, and Claude Code"
-pkgver=19.9903.0
+pkgver=19.9903.1
 pkgrel=1
 url="https://claude.com/download"
 license=('LicenseRef-Proprietary')
@@ -35,7 +35,7 @@ source=(
     "edk2-ovmf-$_edk2ver.pkg.tar.zst::https://archive.archlinux.org/packages/e/edk2-ovmf/edk2-ovmf-$_edk2ver-any.pkg.tar.zst"
 )
 sha256sums=('80bc8af4bf13f3627109742d441ce42f7976f176b6b60e772a244d30ce1c04a2'
-            '41a377c18e6e53ce02b7f7b7a2533f150c15613cb59b7a960bda9f839a8628ac'
+            '8b615bee7356063648abccaf8e8213bfd0bea095f57fb25415d0ab207a333ae3'
             'dd49c4a4e9369b6f32ec28f70dcbb22203e8d507b323dbacec0974c4de57ec58')
 
 package() {
