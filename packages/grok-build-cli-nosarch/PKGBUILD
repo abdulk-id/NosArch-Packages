@@ -4,7 +4,7 @@
 
 pkgname=grok-build-cli-nosarch
 pkgdesc="Grok Build TUI - xAI's terminal-based AI coding agent with Cursor's agent harness"
-pkgver=2.0.15
+pkgver=2.0.21
 pkgrel=1
 url="https://grok.com/product/build"
 license=('Apache-2.0')
@@ -16,17 +16,17 @@ options=('!strip' '!debug')
 provides=('grok-build-cli' 'grok' 'cursor-cli')
 conflicts=('grok-build-cli' 'grok-build-cli-bin' 'grok' 'grok-bin' 'cursor-cli')
 # The unified feed publishes a compressed binary plus a checksum for the uncompressed one. makepkg
-# extracts the .zst natively into the binary name the checksum names. sha256sums pins the archive;
-# build() then checks the extracted binary against the feed's published .sha256 (a local file).
-_upstream_sum=20ffe0ce67642d8e24092ec0e63d7ae0c3108c8aaf804f929066a63f583cf7cf
+# extracts the .zst natively into the binary name the checksum names. Both are fetched from the
+# feed, so a version bump only rewrites pkgver: build() then checks the extracted binary against
+# the checksum file the same release shipped.
 source=(
     "agent-host-$pkgver-linux-x86_64.zst::https://x.ai/cli/unified/agent-host-$pkgver-linux-x86_64.zst"
-    "agent-host-$pkgver-linux-x86_64.sha256"
+    "agent-host-$pkgver-linux-x86_64.sha256::https://x.ai/cli/unified/agent-host-$pkgver-linux-x86_64.sha256"
     "LICENSE"
 )
 sha256sums=(
-    '7faa3e5bd65eaa4305688e89b3e9cec70fa02bb13e67fae187207883494ff619'
-    '9f3db5239dad948a4ac1b0af7c8d8bd8a5b9f91bfd9224e5029b0cb1bbbe262f'
+    '7ab589912868a1dbcacfbd44a9be76438171d6a8bdba4c8bd9e2f4352db595ba'
+    '54f7edeb671e376e8773711565ae2ae0807beaa7f9e6ac25307cda2ca49b5da1'
     '116f7778b9802e569b7fa3a532b17bd80eb13c67837def01eed093d4ea472f28'
 )
 
@@ -35,7 +35,7 @@ build() {
     chmod +x "$binary"
 
     # The published checksum names the uncompressed binary, which is what makepkg extracted.
-    echo "$_upstream_sum  $binary" | sha256sum -c -
+    (cd "$srcdir" && sha256sum -c "agent-host-$pkgver-linux-x86_64.sha256")
 
     "$binary" completions bash > "$srcdir/grok.bash" || true
     "$binary" completions zsh > "$srcdir/_grok" || true

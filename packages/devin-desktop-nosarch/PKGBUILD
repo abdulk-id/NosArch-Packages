@@ -4,7 +4,7 @@
 
 pkgname=devin-desktop-nosarch
 pkgdesc="Desktop application for Devin, Cognition's AI software engineer"
-pkgver=3.17.16
+pkgver=3.17.21
 pkgrel=1
 url="https://devin.ai"
 license=('MIT')
@@ -18,11 +18,11 @@ depends=('alsa-lib' 'at-spi2-core' 'bash' 'cairo' 'cups' 'dbus' 'expat' 'gcc-lib
 options=('!strip' '!debug')
 provides=('devin-desktop')
 conflicts=('devin-desktop' 'devin-desktop-bin')
-_commit=fd34b432f577cc995a45a16b9f07301b287dc589-85bd78dac1e79767c875ecd73340fe2a
+_commit=9dee895f488dfc2c5828f933784b48cf246316a5-b75b17258767d2e640ed816ed67d2ef4
 source=(
     "$pkgname-$pkgver.tar.gz::https://windsurf-stable.codeiumdata.com/linux-x64/stable/$_commit/Devin-linux-x64-$pkgver.tar.gz"
 )
-sha256sums=('13bfe525f6ded4c576d2ffe4d5f669538681532edf113cd978ec8bc5da29c6fa')
+sha256sums=('46cb07b9fb8da11428d2457ce1d2a6795ec739fbd56c2dd9f2db116352a72d74')
 
 package() {
     install -d "$pkgdir/opt/$pkgname"

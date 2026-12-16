@@ -4,7 +4,7 @@
 
 pkgname=github-copilot-app-nosarch
 pkgdesc="Agent-native desktop app for finding, running, steering and landing work on GitHub"
-pkgver=1.7.0
+pkgver=1.8.0
 pkgrel=1
 url="https://github.com/github/app"
 license=('LicenseRef-GitHub-Copilot-App')
@@ -19,7 +19,7 @@ source=(
     "License.md::https://raw.githubusercontent.com/github/app/v$pkgver/License.md"
 )
 sha256sums=(
-    'aabaabfda84c065174be5f8cfdfd6be89af8a676868cad4e5750989dd1c26beb'
+    '0e0730cd7a87a6c65cbc7489225fcfccc1b619b17d5b7fdbefeaa30c9ad50f6e'
     'eabc2f07ec11338d4c6bd732b5975798ca98b3dd50abf6c520f2dc54215bc7d7'
 )
 

@@ -4,7 +4,7 @@
 
 pkgname=pi-nosarch
 pkgdesc="Pi - minimal extensible terminal AI coding agent harness"
-pkgver=1.9.1
+pkgver=1.10.0
 pkgrel=1
 url="https://pi.dev"
 license=('MIT')
@@ -26,7 +26,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/earendil-works/pi/v$pkgver/LICENSE"
     "pi-wrapper.sh"
 )
-sha256sums=('14ec898a01f6d0b7ab5a7ce4f91727a34f643ad4061bf1da33bdf3b9a0b242a0'
+sha256sums=('9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82'
             '0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48'
             '18fb20e19703b0245676d916d1ffe7f589ba118bf6f44c18b00f30577ba6bc4f')
 
