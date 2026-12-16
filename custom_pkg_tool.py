@@ -79,6 +79,24 @@ HTTP_TIMEOUT: int = 30
 HTTP_MAX_REDIRECTS: int = 10
 USER_AGENT: str = "nosarch-packages-tool"
 
+# Failures a pooled keep-alive connection produces once the server has closed it while it sat
+# idle: the next request on it dies immediately (broken pipe, connection closed without a
+# response). Worth one retry on a fresh connection; timeouts and TLS errors are left alone.
+STALE_CONNECTION_ERRORS: tuple[type[BaseException], ...] = (
+    ConnectionResetError,  # includes http.client.RemoteDisconnected
+    ConnectionAbortedError,
+    BrokenPipeError,
+    http.client.IncompleteRead,
+)
+
+# What `fetch()` raises when the network (or the server) fails. None of it means the upstream
+# directive in the PKGBUILD is broken, so callers report it as a lookup failure, not an error.
+NETWORK_ERRORS: tuple[type[BaseException], ...] = (
+    urllib.error.URLError,
+    OSError,
+    http.client.HTTPException,
+)
+
 # Remote sources must be pinned. A local file shipped next to the PKGBUILD
 # cannot change under us, so 'SKIP' is legitimate there.
 REMOTE_SOURCE_PREFIXES: tuple[str, ...] = ("http://", "https://", "ftp://", "git+", "svn+", "hg+")
@@ -324,6 +342,36 @@ class _HttpSession:
         self._connections[key] = conn
         return conn
 
+    def _get_once(
+        self, key: tuple[str, str, int], path: str, headers: dict[str, str]
+    ) -> tuple[http.client.HTTPResponse, bytes]:
+        """
+        One GET, retrying once when the pooled connection turns out to be dead.
+
+        The server may close a keep-alive connection while it sits idle in the pool; its next
+        use then fails right away. Dropping it and retrying on a fresh connection turns that
+        into an ordinary response instead of a failed package lookup.
+        """
+        for attempt in (0, 1):
+            try:
+                scheme, host, port = key
+                conn = self._connection(scheme, host, port)
+                conn.request("GET", path, headers=headers)
+                response: http.client.HTTPResponse = conn.getresponse()
+                return response, response.read()
+            except STALE_CONNECTION_ERRORS as error:
+                self._drop(key)
+
+                if attempt == 0:
+                    continue
+
+                raise error from None
+            except (http.client.HTTPException, OSError, TimeoutError, ssl.SSLError):
+                self._drop(key)
+                raise
+
+        raise RuntimeError("unreachable: the retry loop always returns or raises")
+
     def get(self, url: str) -> str:
         current: str = url
 
@@ -346,35 +394,27 @@ class _HttpSession:
 
             key: tuple[str, str, int] = (parsed.scheme, host, port)
             headers: dict[str, str] = {"User-Agent": USER_AGENT, "Connection": "keep-alive"}
+            response, body = self._get_once(key, path, headers)
 
-            try:
-                conn = self._connection(parsed.scheme, host, port)
-                conn.request("GET", path, headers=headers)
-                response = conn.getresponse()
-                body: bytes = response.read()
+            if 300 <= response.status < 400:
+                location: str | None = response.getheader("Location")
 
-                if 300 <= response.status < 400:
-                    location: str | None = response.getheader("Location")
-
-                    if not location:
-                        raise urllib.error.HTTPError(
-                            current, response.status, response.reason, response.headers, None
-                        )
-
-                    current = urljoin(current, location)
-                    continue
-
-                if response.status >= 400:
-                    self._drop(key)
+                if not location:
                     raise urllib.error.HTTPError(
-                        current, response.status, response.reason, response.headers, io.BytesIO(body)
+                        current, response.status, response.reason, response.headers, None
                     )
 
-                charset: str = response.headers.get_content_charset(failobj="utf-8")
-                return body.decode(charset)
-            except (http.client.HTTPException, OSError, TimeoutError, ssl.SSLError):
+                current = urljoin(current, location)
+                continue
+
+            if response.status >= 400:
                 self._drop(key)
-                raise
+                raise urllib.error.HTTPError(
+                    current, response.status, response.reason, response.headers, io.BytesIO(body)
+                )
+
+            charset: str = response.headers.get_content_charset(failobj="utf-8")
+            return body.decode(charset)
 
         raise ValueError(f"too many redirects for {url}")
 
@@ -678,7 +718,7 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
 
     try:
         result.upstream_version = upstream_version(upstream)
-    except (urllib.error.URLError, OSError) as error:
+    except NETWORK_ERRORS as error:
         result.warnings.append(f"upstream lookup failed: {error}")
     except (ValueError, json.JSONDecodeError) as error:
         result.problems.append(f"upstream directive is broken: {error}")
@@ -786,7 +826,7 @@ def _sync_json_variables(
         if body is None:
             body = fetch(upstream.url)
         data: Any = json.loads(body)
-    except (urllib.error.URLError, OSError, ValueError) as error:
+    except NETWORK_ERRORS + (ValueError,) as error:
         return text, [], [f"could not re-fetch endpoint to sync extra variables: {error}"]
 
     new_urls: list[str] = [value for value in _flatten_strings(data) if value.startswith(("http://", "https://"))]
@@ -958,7 +998,7 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
     try:
         upstream_body = fetch(upstream.url)
         upstream_ver: str = upstream_version_from_body(upstream, upstream_body)
-    except (urllib.error.URLError, OSError) as error:
+    except NETWORK_ERRORS as error:
         say(f"upstream lookup failed: {error}", always=True)
         return "needs-manual"
     except (ValueError, json.JSONDecodeError) as error:
