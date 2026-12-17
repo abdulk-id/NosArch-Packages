@@ -4,7 +4,7 @@
 
 pkgname=openchamber-nosarch
 pkgdesc="Open-source workspace for running and reviewing AI coding agents"
-pkgver=2.10.1
+pkgver=2.10.2
 pkgrel=1
 url="https://openchamber.dev"
 license=('MIT')
@@ -19,7 +19,7 @@ source=(
     "LICENSE::https://raw.githubusercontent.com/openchamber/openchamber/v$pkgver/LICENSE"
 )
 sha256sums=(
-    'd73553431f148c9cda47f3e5164ac0e64cbd3eff3a852efdf9cf4acb0407711e'
+    '353a1f84abadead799b5c6795e5a1834166fa7e316431f6668412558ec85588d'
     '1f6e869a3feff6b4eb07907afc89176562b1f4324389f163d9fd94f09864b44e'
 )
 
