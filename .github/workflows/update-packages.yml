@@ -1,24 +1,23 @@
 # Scheduled package updates, delivered as a pull request.
 #
 # Every run:
-#   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update`
-#      bumps each package to its upstream version and validates the updated
-#      ones with a full build.
-#   2. The bumps are committed on a branch.
-#   3. If the command reported errors or warnings, `opencode run` is given the
-#      output and repairs the PKGBUILDs; its changes are committed separately.
-#   4. The branch is pushed and a pull request is opened (or updated), and the
-#      job fails if packages are still broken.
+#   1. Updates each package on its own with
+#      `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p <name>`.
+#   2. Packages that update cleanly are committed; packages that fail are
+#      reverted and reported, so one broken package never holds back the rest.
+#   3. The branch is pushed and a pull request is opened (or updated).
+#   4. A Discord message summarizes the run either way.
 #
 # Setup (once):
 #   - Repo settings > Actions > General > Workflow permissions:
-#     "Read and write permissions" (the workflow also needs to create pull
-#     requests; the `permissions:` block below requests that).
-#   - An OpenCode service account for GitHub Actions. Its OIDC sign-in below
-#     exchanges a GitHub identity token for a short-lived OPENCODE_API_KEY, so
-#     no long-lived secret is stored in the repo.
-#   - Optional repository variable AGENT_MODEL (e.g. "anthropic/claude-sonnet-4")
-#     to pick the model; otherwise opencode's default is used.
+#     "Read and write permissions".
+#   - Secret DISCORD_WEBHOOK_URL for the run notifications.
+#
+# Notes:
+#   - Ubuntu does not package namcap, so the post-update validation only parses
+#     and checks fields; it does not build the packages.
+#   - Ubuntu does not package pacman-contrib either, so updpkgsums is installed
+#     from the pinned pacman-contrib source in the tooling step.
 
 name: Update packages
 
@@ -30,7 +29,6 @@ on:
 permissions:
     contents: write
     pull-requests: write
-    id-token: write
 
 concurrency:
     group: update-packages
@@ -40,9 +38,6 @@ jobs:
     update:
         runs-on: ubuntu-latest
         timeout-minutes: 120
-        container:
-            image: archlinux/archlinux:latest
-            options: --user root
         steps:
             - uses: actions/checkout@v4
               with:
@@ -50,216 +45,175 @@ jobs:
 
             - name: Install tooling
               run: |
-                  pacman -Sy --noconfirm archlinux-keyring
-                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git curl github-cli jq
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends \
+                      makepkg libarchive-tools fakeroot gettext pacman-package-manager \
+                      jq curl
 
-                  curl -fsSL https://opencode.ai/install | bash
-                  ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode
-
-                  # custom_pkg_tool.py refuses to update as root (makepkg and
-                  # updpkgsums do too), so the real work runs as a normal user.
-                  useradd --create-home builder
-                  chown -R builder:builder "$GITHUB_WORKSPACE"
-
-                  # `-m` keeps the runner's environment (PATH, GITHUB_*, secrets);
-                  # HOME is pointed at the builder's so git and opencode use its config.
-                  runuser -u builder -m -- env HOME=/home/builder git config --global user.name 'github-actions[bot]'
-                  runuser -u builder -m -- env HOME=/home/builder git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  # custom_pkg_tool.py shells out to updpkgsums, which Ubuntu does
+                  # not package. Install the real script from pacman-contrib.
+                  if ! command -v updpkgsums >/dev/null; then
+                      curl -fsSL "https://raw.githubusercontent.com/archlinux/pacman-contrib/v1.13.1/src/updpkgsums.sh.in" \
+                          | sed -e 's|@PACKAGE_VERSION@|1.13.1|' -e 's|@libmakepkgdir@|/usr/share/makepkg|' \
+                          | sudo tee /usr/local/bin/updpkgsums >/dev/null
+                      sudo chmod +x /usr/local/bin/updpkgsums
+                  fi
 
             - name: Update packages
               id: update
               shell: bash
-              continue-on-error: true
               run: |
-                  set +e
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update' 2>&1 | tee /tmp/updchk.log
-                  status=${PIPESTATUS[0]}
-                  echo "status=$status" >> "$GITHUB_OUTPUT"
-                  echo "update exited with $status"
+                  kept=()
+                  failed=()
+                  warned=()
+                  mkdir -p /tmp/updchk
 
-            - name: Commit package updates
+                  for dir in packages/*/; do
+                      name=$(basename "$dir")
+                      log="/tmp/updchk/$name.log"
+
+                      set +e
+                      NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p "$name" >"$log" 2>&1
+                      status=$?
+                      set -e
+
+                      case $status in
+                          0) kept+=("$name") ;;
+                          2) kept+=("$name"); warned+=("$name") ;;
+                          *)
+                              failed+=("$name")
+                              # Per-package isolation: one broken package must not
+                              # hold back the others, so its changes are dropped.
+                              git checkout -- "packages/$name" 2>/dev/null || true
+                              git clean -fdxq "packages/$name"
+                              ;;
+                      esac
+                  done
+
+                  {
+                      echo "kept=${kept[*]}"
+                      echo "failed=${failed[*]}"
+                      echo "warned=${warned[*]}"
+                  } >> "$GITHUB_OUTPUT"
+
+                  {
+                      echo "## Package update"
+                      echo
+                      echo "Updated: ${kept[*]:-none}"
+                      echo
+                      echo "Held back: ${failed[*]:-none}"
+                      if [ ${#warned[@]} -gt 0 ]; then
+                          echo
+                          echo "Warnings: ${warned[*]}"
+                      fi
+                      for name in "${failed[@]}"; do
+                          echo
+                          echo "<details><summary>$name</summary>"
+                          echo
+                          echo '```'
+                          tail -n 20 "/tmp/updchk/$name.log"
+                          echo '```'
+                          echo
+                          echo "</details>"
+                      done
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Commit updates
+              id: commit
               shell: bash
               env:
                   UPDATE_BRANCH: package-updates
               run: |
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git checkout -B "$UPDATE_BRANCH" && git add -A'
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  git checkout -B "$UPDATE_BRANCH"
+                  git add -A
 
-                  if runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git diff --cached --quiet'; then
-                    echo "No package updates to commit."
-                    exit 0
+                  if git diff --cached --quiet; then
+                      echo "No package updates to commit."
+                      echo "committed=false" >> "$GITHUB_OUTPUT"
+                      exit 0
                   fi
 
-                  changed=$(runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git diff --cached --name-only')
-                  names=$(printf '%s\n' "$changed" | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
-
+                  names=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
                   {
-                    echo 'Package(update)'
-                    if [ -n "$names" ]; then
-                      echo
-                      printf '%s\n' "$names" | sed 's/^/- /'
-                    fi
+                      echo 'Package(update)'
+                      if [ -n "$names" ]; then
+                          echo
+                          printf '%s\n' "$names" | sed 's/^/- /'
+                      fi
                   } > /tmp/commit-msg
-                  chown builder /tmp/commit-msg
-
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git commit -q -F /tmp/commit-msg'
-
-            - name: Sign in to OpenCode
-              if: steps.update.outputs.status != '0'
-              continue-on-error: true
-              shell: bash
-              env:
-                  AUDIENCE: https://opencode.ai/console
-              run: |
-                  oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-                    "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-                  token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
-                    -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-                    -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-                    -d client_id=sk_ba890273-6fad-477d-a47b-68c4fa4cebd2 \
-                    -d subject_token="$oidc" | jq -r .access_token)
-                  echo "::add-mask::$token"
-                  echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
-
-            - name: Repair failed packages with an agent
-              if: steps.update.outputs.status != '0'
-              continue-on-error: true
-              timeout-minutes: 60
-              shell: bash
-              env:
-                  AGENT_MODEL: ${{ vars.AGENT_MODEL }}
-                  UPDATE_STATUS: ${{ steps.update.outputs.status }}
-              run: |
-                  if [ -z "${OPENCODE_API_KEY:-}" ]; then
-                    echo "::warning::OpenCode sign-in did not produce a key, skipping agent repair."
-                    exit 0
-                  fi
-
-                  tail -n 250 /tmp/updchk.log > /tmp/updchk-tail.log
-
-                  cat > /tmp/agent-prompt.md <<'PROMPT'
-                  You are an automated repair agent working in the NosArch-Packages repository.
-
-                  `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update` just ran:
-                  it updated every custom package to its upstream version and validated the
-                  updated ones with a full build. It exited with the status below (1 = errors
-                  that would fail a build, 2 = warnings only).
-
-                  Your job:
-                  1. Read the output below, PACKAGES.md, and the PKGBUILD(s) under packages/ that
-                     are involved.
-                  2. Fix the package(s) so they update, build and validate. Typical causes:
-                     a changed upstream URL or archive layout, wrong checksums, renamed source
-                     files, wrong install paths, new dependencies.
-                  3. Only touch package directories that are actually broken. Do not bump
-                     versions unless upstream really changed again. Never commit.
-                  4. Verify with `python3 custom_pkg_tool.py validate` and, for each package
-                     you touched,
-                     `python3 custom_pkg_tool.py validate --build -p <name>`.
-                     Keep going until they pass, or until you are certain a human is needed.
-                  5. Finish with a short summary of what you changed.
-
-                  Exit status: STATUS
-
-                  --- update output (tail) ---
-                  LOG
-                  PROMPT
-
-                  # Splice the status and log in without letting their contents break the heredoc.
-                  python3 - "$UPDATE_STATUS" /tmp/updchk-tail.log /tmp/agent-prompt.md <<'PY'
-                  import pathlib, sys
-                  status, log_path, prompt_path = sys.argv[1:4]
-                  prompt = pathlib.Path(prompt_path).read_text()
-                  log = pathlib.Path(log_path).read_text(errors="replace")
-                  prompt = prompt.replace("STATUS", status, 1).replace("LOG", log, 1)
-                  pathlib.Path(prompt_path).write_text(prompt)
-                  PY
-                  chown builder /tmp/agent-prompt.md
-
-                  runuser -u builder -m -- env HOME=/home/builder bash -c '
-                    cd "$GITHUB_WORKSPACE"
-                    model_args=()
-                    if [ -n "${AGENT_MODEL:-}" ]; then model_args=(--model "$AGENT_MODEL"); fi
-                    timeout 50m opencode run --auto --archived "${model_args[@]}" "$(cat /tmp/agent-prompt.md)"
-                  '
-
-            - name: Commit agent fixes
-              if: steps.update.outputs.status != '0'
-              shell: bash
-              run: |
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git add -A'
-
-                  if runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git diff --cached --quiet'; then
-                    echo "The agent left no changes."
-                    exit 0
-                  fi
-
-                  changed=$(runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git diff --cached --name-only')
-                  names=$(printf '%s\n' "$changed" | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
-
-                  {
-                    echo 'Packages: Fix after update'
-                    if [ -n "$names" ]; then
-                      echo
-                      printf '%s\n' "$names" | sed 's/^/- /'
-                    fi
-                  } > /tmp/commit-msg
-                  chown builder /tmp/commit-msg
-
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git commit -q -F /tmp/commit-msg'
+                  git commit -q -F /tmp/commit-msg
+                  echo "committed=true" >> "$GITHUB_OUTPUT"
 
             - name: Push branch and open pull request
+              id: pr
+              if: steps.commit.outputs.committed == 'true'
               shell: bash
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   UPDATE_BRANCH: package-updates
-                  UPDATE_STATUS: ${{ steps.update.outputs.status }}
+                  KEPT: ${{ steps.update.outputs.kept }}
+                  FAILED: ${{ steps.update.outputs.failed }}
+                  WARNED: ${{ steps.update.outputs.warned }}
               run: |
-                  commits=$(runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git rev-list --count "origin/${GITHUB_REF_NAME}..HEAD"')
+                  git push --force origin "$UPDATE_BRANCH"
 
-                  if [ "$commits" -eq 0 ]; then
-                    echo "Nothing to push."
-                    exit 0
-                  fi
-
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git push --force origin "$UPDATE_BRANCH"'
-
-                  open_prs=$(runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && gh pr list --head "$UPDATE_BRANCH" --state open --json number --jq length')
+                  open_prs=$(gh pr list --head "$UPDATE_BRANCH" --state open --json number --jq length)
 
                   if [ "$open_prs" -gt 0 ]; then
-                    echo "Updated the existing pull request for $UPDATE_BRANCH."
-                    exit 0
+                      url=$(gh pr list --head "$UPDATE_BRANCH" --state open --json url --jq '.[0].url')
+                  else
+                      {
+                          echo 'Automated package update.'
+                          echo
+                          echo "Updated: ${KEPT:-none}"
+                          if [ -n "$FAILED" ]; then
+                              echo
+                              echo "Held back: $FAILED"
+                          fi
+                          if [ -n "$WARNED" ]; then
+                              echo
+                              echo "Warnings: $WARNED"
+                          fi
+                      } > /tmp/pr-body.md
+                      url=$(gh pr create --base "$GITHUB_REF_NAME" --head "$UPDATE_BRANCH" --title "Package(update)" --body-file /tmp/pr-body.md)
                   fi
 
-                  changed=$(runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && git diff --name-only "origin/${GITHUB_REF_NAME}...HEAD"')
-                  names=$(printf '%s\n' "$changed" | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
+                  echo "url=$url" >> "$GITHUB_OUTPUT"
 
-                  {
-                    echo 'Automated package update from the scheduled workflow.'
-                    echo
-                    echo "Update exit status: ${UPDATE_STATUS}"
-                    if [ -n "$names" ]; then
-                      echo
-                      printf '%s\n' "$names" | sed 's/^/- /'
-                    fi
-                    if [ "$UPDATE_STATUS" != "0" ]; then
-                      echo
-                      echo 'An agent repaired the failing packages; see the commits and the final validation check.'
-                    fi
-                  } > /tmp/pr-body.md
-                  chown builder /tmp/pr-body.md
-
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && gh pr create --base "$GITHUB_REF_NAME" --head "$UPDATE_BRANCH" --title "Package(update)" --body-file /tmp/pr-body.md'
-
-            - name: Verify repaired packages
-              if: steps.update.outputs.status != '0'
+            - name: Notify Discord
+              if: ${{ !cancelled() }}
               shell: bash
+              env:
+                  WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+                  UPDATE_OUTCOME: ${{ steps.update.outcome }}
+                  KEPT: ${{ steps.update.outputs.kept }}
+                  FAILED: ${{ steps.update.outputs.failed }}
+                  WARNED: ${{ steps.update.outputs.warned }}
+                  PR_URL: ${{ steps.pr.outputs.url }}
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
-                  set +e
-                  runuser -u builder -m -- env HOME=/home/builder bash -c 'cd "$GITHUB_WORKSPACE" && python3 custom_pkg_tool.py validate' 2>&1 | tee /tmp/chk.log
-                  status=${PIPESTATUS[0]}
-
-                  # 2 only means warnings; 1 means something still will not build.
-                  if [ "$status" -eq 1 ]; then
-                    echo "::error::Packages still fail validation after the agent repair. See the log above."
-                    exit 1
+                  if [ -z "$WEBHOOK" ]; then
+                      echo "::notice::DISCORD_WEBHOOK_URL is not set; skipping notification."
+                      exit 0
                   fi
+
+                  if [ "$UPDATE_OUTCOME" != "success" ]; then
+                      title="❌ NosArch-Packages: the update workflow failed"
+                  elif [ -n "$FAILED" ]; then
+                      title="⚠️ NosArch-Packages: update finished with held-back packages"
+                  else
+                      title="✅ NosArch-Packages: update succeeded"
+                  fi
+
+                  lines=("$title")
+                  if [ -n "$KEPT" ]; then lines+=("Updated: $KEPT"); fi
+                  if [ -n "$FAILED" ]; then lines+=("Held back: $FAILED"); fi
+                  if [ -n "$WARNED" ]; then lines+=("Warnings: $WARNED"); fi
+                  if [ -n "$PR_URL" ]; then lines+=("PR: $PR_URL"); fi
+                  lines+=("Run: $RUN_URL")
+
+                  content=$(printf '%s\n' "${lines[@]}")
+                  jq -n --arg content "$content" '{content: $content}' \
+                      | curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" >/dev/null
