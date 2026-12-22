@@ -4,7 +4,7 @@
 
 pkgname=yay-nosarch
 pkgdesc="Yet another yogurt. Pacman wrapper and AUR helper written in go"
-pkgver=13.1.0
+pkgver=13.1.1
 pkgrel=1
 url="https://github.com/Jguer/yay"
 license=('GPL-3.0-or-later')
@@ -23,7 +23,7 @@ source=(
     "$pkgname-$pkgver.tar.gz::https://github.com/Jguer/yay/releases/download/v$pkgver/yay_${pkgver}_x86_64.tar.gz"
     "LICENSE::https://raw.githubusercontent.com/Jguer/yay/v$pkgver/LICENSE"
 )
-sha256sums=('18acab0ff3aa3927eba21cd774bac52cfd6dd366dc68b0d1a12b10120190cd3c'
+sha256sums=('1b3f9049ce9482bcace58d8612e906afc1cd7fd7c9852d4546f5e3227862c8da'
             '589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2')
 
 package() {

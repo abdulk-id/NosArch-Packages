@@ -4,7 +4,7 @@
 
 pkgname=devin-cli-nosarch
 pkgdesc="Command-line interface for Devin, Cognition's AI software engineer"
-pkgver=3000.17.20
+pkgver=3000.18.2
 pkgrel=1
 url="https://devin.ai/cli"
 license=('LicenseRef-Devin-CLI')
@@ -26,7 +26,7 @@ source=(
     "distribution"
     "LICENSE-README"
 )
-sha256sums=('a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18'
+sha256sums=('62ce560074330aee1276a6823c1793660f040e91ecd3b289fbf70f8bcc8fe8a4'
             '00cca6838d84bc2f685656fea4834b8636939c478db03d3f25d62be9b5148015'
             '1627d4ffbdaec9053a7e0ed5f756294ceb1bb30f61e6fecc48fbc110a9b01d31'
             '6b7863bf7e08af71193495d790ea7a9c8e59c8d0ad1bdad744975096311a0064')

@@ -6,7 +6,7 @@
 
 pkgname=chatgpt-desktop-nosarch
 pkgdesc="ChatGPT by OpenAI"
-pkgver=26.1212.42035
+pkgver=26.1215.61830
 pkgrel=1
 url="https://developers.openai.com/codex/app"
 license=('LicenseRef-ChatGPT')
@@ -38,8 +38,8 @@ source_aarch64=(
     "$pkgname-$pkgver-aarch64.deb::https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_${pkgver}_arm64.deb"
 )
 sha256sums=('ead9a049740b1cbf0e57ea64cbd896d6a353fed5d02a18e0342d4971b61c45fa')
-sha256sums_x86_64=('fd244a5d0ca4da1b451b78ef310871e44960d15e5c05b4ba12a6adfc081c964f')
-sha256sums_aarch64=('8bc0ba9be59676b2393be3ab9261e293a1af63976dbaca3a4d00d9a930133ba1')
+sha256sums_x86_64=('0edff850da88f41c8d493f2dd75d4db0c87f967cb7a2a2c52f1b575ff1ecfafc')
+sha256sums_aarch64=('3c188d1671d4f4624c256d310526eca1a595fcf5362082f455a4079794e9d13e')
 
 package() {
     # Unpack the Debian payload with libarchive, preserving upstream's FHS layout.
