@@ -9,10 +9,14 @@
 #   4. A Discord message summarizes the run either way.
 #
 # Setup (once):
-#   - Repo settings > Actions > General > Workflow permissions:
-#     "Read and write permissions" AND "Allow GitHub Actions to create and
-#     approve pull requests". Without the second one, `gh pr create` fails with
-#     "Resource not accessible by integration".
+#   - A GitHub App with repository permissions:
+#       Contents: read and write
+#       Pull requests: read and write
+#     installed on this repository, plus:
+#       - Repository variable APP_ID: the App's ID
+#       - Secret APP_PRIVATE_KEY: a generated private key
+#     The App token pushes the branch and opens the PR, so workflows on the PR
+#     run without an approval hold (GITHUB_TOKEN-created PRs cannot do that).
 #   - Secret DISCORD_WEBHOOK_URL for the run notifications.
 #
 # Notes:
@@ -29,8 +33,7 @@ on:
     workflow_dispatch:
 
 permissions:
-    contents: write
-    pull-requests: write
+    contents: read
 
 concurrency:
     group: update-packages
@@ -51,8 +54,16 @@ jobs:
 
             # git must be on PATH before checkout: otherwise actions/checkout
             # falls back to a source archive that has no .git directory.
-            - uses: actions/checkout@v4
+            - name: Create GitHub App token
+              id: app
+              uses: actions/create-github-app-token@v3
               with:
+                  app-id: ${{ vars.APP_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+            - uses: actions/checkout@v7
+              with:
+                  token: ${{ steps.app.outputs.token }}
                   fetch-depth: 0
 
             - name: Prepare builder user
@@ -153,9 +164,19 @@ jobs:
               shell: bash
               env:
                   UPDATE_BRANCH: package-updates
+                  APP_SLUG: ${{ steps.app.outputs.app-slug }}
+                  GH_TOKEN: ${{ steps.app.outputs.token }}
               run: |
-                  git config user.name 'github-actions[bot]'
-                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  # Commit as the App's bot user, so the commits link to it.
+                  bot=$(gh api user --jq '"\(.login) \(.id)"' 2>/dev/null || true)
+                  if [ -n "$bot" ]; then
+                      read -r bot_login bot_id <<< "$bot"
+                      git config user.name "$bot_login"
+                      git config user.email "${bot_id}+${bot_login}@users.noreply.github.com"
+                  else
+                      git config user.name "${APP_SLUG}[bot]"
+                      git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
+                  fi
                   git checkout -B "$UPDATE_BRANCH"
                   git add -A
 
@@ -183,7 +204,7 @@ jobs:
               if: steps.commit.outputs.committed == 'true'
               shell: bash
               env:
-                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  GH_TOKEN: ${{ steps.app.outputs.token }}
                   UPDATE_BRANCH: package-updates
                   UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
