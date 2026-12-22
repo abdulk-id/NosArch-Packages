@@ -72,7 +72,7 @@ jobs:
               id: update
               shell: bash
               run: |
-                  kept=()
+                  updated=()
                   failed=()
                   warned=()
                   mkdir -p /tmp/updchk
@@ -89,8 +89,16 @@ jobs:
                       set -e
 
                       case $status in
-                          0) kept+=("$name") ;;
-                          2) kept+=("$name"); warned+=("$name") ;;
+                          0|2)
+                              # Exit 0 also covers "already current", so only
+                              # count packages that actually changed files.
+                              if [ -n "$(git status --porcelain -- "packages/$name")" ]; then
+                                  updated+=("$name")
+                              fi
+                              if [ $status -eq 2 ]; then
+                                  warned+=("$name")
+                              fi
+                              ;;
                           *)
                               failed+=("$name")
                               # Per-package isolation: one broken package must not
@@ -102,7 +110,7 @@ jobs:
                   done
 
                   {
-                      echo "kept=${kept[*]}"
+                      echo "updated=${updated[*]}"
                       echo "failed=${failed[*]}"
                       echo "warned=${warned[*]}"
                   } >> "$GITHUB_OUTPUT"
@@ -111,8 +119,8 @@ jobs:
                       echo "## Package update"
                       echo
                       echo "Updated:"
-                      if [ ${#kept[@]} -gt 0 ]; then
-                          for name in "${kept[@]}"; do echo "- ${name%-nosarch}"; done
+                      if [ ${#updated[@]} -gt 0 ]; then
+                          for name in "${updated[@]}"; do echo "- ${name%-nosarch}"; done
                       else
                           echo "- none"
                       fi
@@ -157,7 +165,8 @@ jobs:
                       exit 0
                   fi
 
-                  names=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u | sed 's/-nosarch$//')
+                  raw=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
+                  names=$(printf '%s\n' "$raw" | sed 's/-nosarch$//')
                   {
                       echo 'Package(update)'
                       if [ -n "$names" ]; then
@@ -167,6 +176,7 @@ jobs:
                   } > /tmp/commit-msg
                   git commit -q -F /tmp/commit-msg
                   echo "committed=true" >> "$GITHUB_OUTPUT"
+                  echo "packages=$raw" >> "$GITHUB_OUTPUT"
 
             - name: Push branch and open pull request
               id: pr
@@ -175,7 +185,7 @@ jobs:
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   UPDATE_BRANCH: package-updates
-                  KEPT: ${{ steps.update.outputs.kept }}
+                  UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
                   WARNED: ${{ steps.update.outputs.warned }}
               run: |
@@ -198,7 +208,7 @@ jobs:
                       }
                       {
                           echo 'Automated package update.'
-                          section "Updated" "$KEPT"
+                          section "Updated" "$UPDATED"
                           section "Held back" "$FAILED"
                           section "Warnings" "$WARNED"
                       } > /tmp/pr-body.md
@@ -213,8 +223,7 @@ jobs:
               env:
                   WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
                   JOB_STATUS: ${{ job.status }}
-                  COMMITTED: ${{ steps.commit.outputs.committed }}
-                  KEPT: ${{ steps.update.outputs.kept }}
+                  UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
                   WARNED: ${{ steps.update.outputs.warned }}
                   PR_URL: ${{ steps.pr.outputs.url }}
@@ -242,13 +251,11 @@ jobs:
                           lines+=("- ${name%-nosarch}")
                       done
                   }
-                  if [ "$COMMITTED" = "true" ] || [ -z "$KEPT" ]; then
-                      kept_label="Updated"
-                  else
-                      # The run updated these in the working tree only.
-                      kept_label="Updated (not committed)"
+                  # Only list updated packages once they are in a PR: a failed
+                  # run means the updates did not land anywhere mergeable.
+                  if [ -n "$PR_URL" ]; then
+                      section "Updated" "$UPDATED"
                   fi
-                  section "$kept_label" "$KEPT"
                   section "Held back" "$FAILED"
                   section "Warnings" "$WARNED"
                   if [ -n "$PR_URL" ]; then lines+=("" "PR: $PR_URL"); fi
