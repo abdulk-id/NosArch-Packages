@@ -10,14 +10,16 @@
 #
 # Setup (once):
 #   - Repo settings > Actions > General > Workflow permissions:
-#     "Read and write permissions".
+#     "Read and write permissions" AND "Allow GitHub Actions to create and
+#     approve pull requests". Without the second one, `gh pr create` fails with
+#     "Resource not accessible by integration".
 #   - Secret DISCORD_WEBHOOK_URL for the run notifications.
 #
 # Notes:
-#   - Ubuntu does not package namcap, so the post-update validation only parses
-#     and checks fields; it does not build the packages.
-#   - Ubuntu does not package pacman-contrib either, so updpkgsums is installed
-#     from the pinned pacman-contrib source in the tooling step.
+#   - The job runs in an Arch container because namcap (the build audit) is
+#     only packaged for Arch. The container setup is cheap (~20s).
+#   - custom_pkg_tool.py refuses to update as root, so the update loop runs as
+#     an unprivileged user; only packages/ is handed to it.
 
 name: Update packages
 
@@ -38,26 +40,28 @@ jobs:
     update:
         runs-on: ubuntu-latest
         timeout-minutes: 120
+        container:
+            image: archlinux/archlinux:latest
+            options: --user root
         steps:
+            - name: Install tooling
+              run: |
+                  pacman -Sy --noconfirm archlinux-keyring
+                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git curl github-cli jq
+
+            # git must be on PATH before checkout: otherwise actions/checkout
+            # falls back to a source archive that has no .git directory.
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
 
-            - name: Install tooling
+            - name: Prepare builder user
               run: |
-                  sudo apt-get update
-                  sudo apt-get install -y --no-install-recommends \
-                      makepkg libarchive-tools fakeroot gettext pacman-package-manager \
-                      jq curl
-
-                  # custom_pkg_tool.py shells out to updpkgsums, which Ubuntu does
-                  # not package. Install the real script from pacman-contrib.
-                  if ! command -v updpkgsums >/dev/null; then
-                      curl -fsSL "https://raw.githubusercontent.com/archlinux/pacman-contrib/v1.13.1/src/updpkgsums.sh.in" \
-                          | sed -e 's|@PACKAGE_VERSION@|1.13.1|' -e 's|@libmakepkgdir@|/usr/share/makepkg|' \
-                          | sudo tee /usr/local/bin/updpkgsums >/dev/null
-                      sudo chmod +x /usr/local/bin/updpkgsums
-                  fi
+                  # custom_pkg_tool.py refuses to update as root (makepkg and
+                  # updpkgsums do too), so the update loop runs as a normal user.
+                  # Only packages/ is handed over, so git stays usable as root.
+                  useradd --create-home builder
+                  chown -R builder:builder packages
 
             - name: Update packages
               id: update
@@ -73,7 +77,9 @@ jobs:
                       log="/tmp/updchk/$name.log"
 
                       set +e
-                      NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p "$name" >"$log" 2>&1
+                      runuser -u builder -m -- env HOME=/home/builder bash -c \
+                          "cd '$GITHUB_WORKSPACE' && NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p '$name'" \
+                          >"$log" 2>&1
                       status=$?
                       set -e
 
@@ -99,16 +105,27 @@ jobs:
                   {
                       echo "## Package update"
                       echo
-                      echo "Updated: ${kept[*]:-none}"
+                      echo "Updated:"
+                      if [ ${#kept[@]} -gt 0 ]; then
+                          for name in "${kept[@]}"; do echo "- ${name%-nosarch}"; done
+                      else
+                          echo "- none"
+                      fi
                       echo
-                      echo "Held back: ${failed[*]:-none}"
+                      echo "Held back:"
+                      if [ ${#failed[@]} -gt 0 ]; then
+                          for name in "${failed[@]}"; do echo "- ${name%-nosarch}"; done
+                      else
+                          echo "- none"
+                      fi
                       if [ ${#warned[@]} -gt 0 ]; then
                           echo
-                          echo "Warnings: ${warned[*]}"
+                          echo "Warnings:"
+                          for name in "${warned[@]}"; do echo "- ${name%-nosarch}"; done
                       fi
                       for name in "${failed[@]}"; do
                           echo
-                          echo "<details><summary>$name</summary>"
+                          echo "<details><summary>${name%-nosarch}</summary>"
                           echo
                           echo '```'
                           tail -n 20 "/tmp/updchk/$name.log"
@@ -135,7 +152,7 @@ jobs:
                       exit 0
                   fi
 
-                  names=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
+                  names=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u | sed 's/-nosarch$//')
                   {
                       echo 'Package(update)'
                       if [ -n "$names" ]; then
@@ -164,18 +181,21 @@ jobs:
                   if [ "$open_prs" -gt 0 ]; then
                       url=$(gh pr list --head "$UPDATE_BRANCH" --state open --json url --jq '.[0].url')
                   else
+                      section() {
+                          local label=$1 names=$2 name found=0
+                          if [ -z "$names" ]; then return; fi
+                          echo
+                          echo "$label:"
+                          for name in $names; do
+                              echo "- ${name%-nosarch}"
+                              found=1
+                          done
+                      }
                       {
                           echo 'Automated package update.'
-                          echo
-                          echo "Updated: ${KEPT:-none}"
-                          if [ -n "$FAILED" ]; then
-                              echo
-                              echo "Held back: $FAILED"
-                          fi
-                          if [ -n "$WARNED" ]; then
-                              echo
-                              echo "Warnings: $WARNED"
-                          fi
+                          section "Updated" "$KEPT"
+                          section "Held back" "$FAILED"
+                          section "Warnings" "$WARNED"
                       } > /tmp/pr-body.md
                       url=$(gh pr create --base "$GITHUB_REF_NAME" --head "$UPDATE_BRANCH" --title "Package(update)" --body-file /tmp/pr-body.md)
                   fi
@@ -187,7 +207,7 @@ jobs:
               shell: bash
               env:
                   WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
-                  UPDATE_OUTCOME: ${{ steps.update.outcome }}
+                  JOB_STATUS: ${{ job.status }}
                   KEPT: ${{ steps.update.outputs.kept }}
                   FAILED: ${{ steps.update.outputs.failed }}
                   WARNED: ${{ steps.update.outputs.warned }}
@@ -199,7 +219,7 @@ jobs:
                       exit 0
                   fi
 
-                  if [ "$UPDATE_OUTCOME" != "success" ]; then
+                  if [ "$JOB_STATUS" != "success" ]; then
                       title="❌ NosArch-Packages: the update workflow failed"
                   elif [ -n "$FAILED" ]; then
                       title="⚠️ NosArch-Packages: update finished with held-back packages"
@@ -208,11 +228,19 @@ jobs:
                   fi
 
                   lines=("$title")
-                  if [ -n "$KEPT" ]; then lines+=("Updated: $KEPT"); fi
-                  if [ -n "$FAILED" ]; then lines+=("Held back: $FAILED"); fi
-                  if [ -n "$WARNED" ]; then lines+=("Warnings: $WARNED"); fi
-                  if [ -n "$PR_URL" ]; then lines+=("PR: $PR_URL"); fi
-                  lines+=("Run: $RUN_URL")
+                  section() {
+                      local label=$1 names=$2 name
+                      if [ -z "$names" ]; then return; fi
+                      lines+=("" "$label:")
+                      for name in $names; do
+                          lines+=("- ${name%-nosarch}")
+                      done
+                  }
+                  section "Updated" "$KEPT"
+                  section "Held back" "$FAILED"
+                  section "Warnings" "$WARNED"
+                  if [ -n "$PR_URL" ]; then lines+=("" "PR: $PR_URL"); fi
+                  lines+=("" "Run: $RUN_URL")
 
                   content=$(printf '%s\n' "${lines[@]}")
                   jq -n --arg content "$content" '{content: $content}' \
