@@ -57,6 +57,11 @@ jobs:
 
             - name: Prepare builder user
               run: |
+                  # The runner's workspace root is owned by the runner user while
+                  # steps run as root inside the container. git refuses that
+                  # mismatch ("not in a git directory"), so normalize it first.
+                  chown -R root:root "$GITHUB_WORKSPACE"
+
                   # custom_pkg_tool.py refuses to update as root (makepkg and
                   # updpkgsums do too), so the update loop runs as a normal user.
                   # Only packages/ is handed over, so git stays usable as root.
@@ -208,6 +213,7 @@ jobs:
               env:
                   WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
                   JOB_STATUS: ${{ job.status }}
+                  COMMITTED: ${{ steps.commit.outputs.committed }}
                   KEPT: ${{ steps.update.outputs.kept }}
                   FAILED: ${{ steps.update.outputs.failed }}
                   WARNED: ${{ steps.update.outputs.warned }}
@@ -236,7 +242,13 @@ jobs:
                           lines+=("- ${name%-nosarch}")
                       done
                   }
-                  section "Updated" "$KEPT"
+                  if [ "$COMMITTED" = "true" ] || [ -z "$KEPT" ]; then
+                      kept_label="Updated"
+                  else
+                      # The run updated these in the working tree only.
+                      kept_label="Updated (not committed)"
+                  fi
+                  section "$kept_label" "$KEPT"
                   section "Held back" "$FAILED"
                   section "Warnings" "$WARNED"
                   if [ -n "$PR_URL" ]; then lines+=("" "PR: $PR_URL"); fi
