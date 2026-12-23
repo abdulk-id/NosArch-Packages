@@ -61,6 +61,10 @@ jobs:
                   # APP_ID holds the App's Client ID (the v3 input name).
                   client-id: ${{ vars.APP_ID }}
                   private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  # Fails here with a clear error if the App (or its
+                  # installation) does not actually grant these.
+                  permission-contents: write
+                  permission-pull-requests: write
 
             - uses: actions/checkout@v7
               with:
