@@ -13,7 +13,7 @@
 #       Contents: read and write
 #       Pull requests: read and write
 #     installed on this repository, plus:
-#       - Repository variable APP_ID: the App's ID
+#       - Repository variable APP_ID: the App's Client ID
 #       - Secret APP_PRIVATE_KEY: a generated private key
 #     The App token pushes the branch and opens the PR, so workflows on the PR
 #     run without an approval hold (GITHUB_TOKEN-created PRs cannot do that).
@@ -58,7 +58,8 @@ jobs:
               id: app
               uses: actions/create-github-app-token@v3
               with:
-                  app-id: ${{ vars.APP_ID }}
+                  # APP_ID holds the App's Client ID (the v3 input name).
+                  client-id: ${{ vars.APP_ID }}
                   private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
             - uses: actions/checkout@v7
