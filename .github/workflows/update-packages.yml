@@ -186,8 +186,9 @@ jobs:
                       exit 0
                   fi
 
-                  raw=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
-                  names=$(printf '%s\n' "$raw" | sed 's/-nosarch$//')
+                  changed=$(git diff --cached --name-only | awk -F/ '$1 == "packages" { print $2 }' | sort -u)
+                  raw=$(printf '%s\n' "$changed" | paste -sd ' ' -)
+                  names=$(printf '%s\n' "$changed" | sed 's/-nosarch$//')
                   {
                       echo 'Package(update)'
                       if [ -n "$names" ]; then
