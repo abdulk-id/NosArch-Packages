@@ -1,22 +1,19 @@
-# Scheduled package updates, delivered as a pull request.
+# Scheduled package updates, committed straight to the tracked branch.
 #
 # Every run:
 #   1. Updates each package on its own with
 #      `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p <name>`.
-#   2. Packages that update cleanly are committed; packages that fail are
-#      reverted and reported, so one broken package never holds back the rest.
-#   3. The branch is pushed and a pull request is opened (or updated).
-#   4. A Discord message summarizes the run either way.
+#   2. Packages that update cleanly are committed and pushed; packages that fail
+#      are reverted and reported, so one broken package never holds back the rest.
+#   3. A Discord message summarizes the run either way.
 #
 # Setup (once):
 #   - A GitHub App with repository permissions:
 #       Contents: read and write
-#       Pull requests: read and write
 #     installed on this repository, plus:
 #       - Repository variable APP_ID: the App's Client ID
 #       - Secret APP_PRIVATE_KEY: a generated private key
-#     The App token pushes the branch and opens the PR, so workflows on the PR
-#     run without an approval hold (GITHUB_TOKEN-created PRs cannot do that).
+#     The App token commits as the App's bot user.
 #   - Secret DISCORD_WEBHOOK_URL for the run notifications.
 #
 # Notes:
@@ -168,7 +165,6 @@ jobs:
               id: commit
               shell: bash
               env:
-                  UPDATE_BRANCH: package-updates
                   APP_SLUG: ${{ steps.app.outputs.app-slug }}
                   GH_TOKEN: ${{ steps.app.outputs.token }}
               run: |
@@ -176,7 +172,6 @@ jobs:
                   bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
                   git config user.name "${APP_SLUG}[bot]"
                   git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
-                  git checkout -B "$UPDATE_BRANCH"
                   git add -A
 
                   if git diff --cached --quiet; then
@@ -199,44 +194,13 @@ jobs:
                   echo "committed=true" >> "$GITHUB_OUTPUT"
                   echo "packages=$raw" >> "$GITHUB_OUTPUT"
 
-            - name: Push branch and open pull request
-              id: pr
+            - name: Push
+              id: push
               if: steps.commit.outputs.committed == 'true'
               shell: bash
-              env:
-                  GH_TOKEN: ${{ steps.app.outputs.token }}
-                  UPDATE_BRANCH: package-updates
-                  UPDATED: ${{ steps.commit.outputs.packages }}
-                  FAILED: ${{ steps.update.outputs.failed }}
-                  WARNED: ${{ steps.update.outputs.warned }}
               run: |
-                  git push --force origin "$UPDATE_BRANCH"
-
-                  open_prs=$(gh pr list --head "$UPDATE_BRANCH" --state open --json number --jq length)
-
-                  if [ "$open_prs" -gt 0 ]; then
-                      url=$(gh pr list --head "$UPDATE_BRANCH" --state open --json url --jq '.[0].url')
-                  else
-                      section() {
-                          local label=$1 names=$2 name found=0
-                          if [ -z "$names" ]; then return; fi
-                          echo
-                          echo "$label:"
-                          for name in $names; do
-                              echo "- ${name%-nosarch}"
-                              found=1
-                          done
-                      }
-                      {
-                          echo 'Automated package update.'
-                          section "Updated" "$UPDATED"
-                          section "Held back" "$FAILED"
-                          section "Warnings" "$WARNED"
-                      } > /tmp/pr-body.md
-                      url=$(gh pr create --base "$GITHUB_REF_NAME" --head "$UPDATE_BRANCH" --title "Package(update)" --body-file /tmp/pr-body.md)
-                  fi
-
-                  echo "url=$url" >> "$GITHUB_OUTPUT"
+                  git push origin "HEAD:${GITHUB_REF_NAME}"
+                  echo "pushed=true" >> "$GITHUB_OUTPUT"
 
             - name: Notify Discord
               if: ${{ !cancelled() }}
@@ -247,7 +211,7 @@ jobs:
                   UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
                   WARNED: ${{ steps.update.outputs.warned }}
-                  PR_URL: ${{ steps.pr.outputs.url }}
+                  PUSHED: ${{ steps.push.outputs.pushed }}
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
                   if [ -z "$WEBHOOK" ]; then
@@ -272,14 +236,13 @@ jobs:
                           lines+=("- ${name%-nosarch}")
                       done
                   }
-                  # Only list updated packages once they are in a PR: a failed
-                  # run means the updates did not land anywhere mergeable.
-                  if [ -n "$PR_URL" ]; then
+                  # Only list updated packages once they are pushed: a failed
+                  # run means the updates did not land on the branch.
+                  if [ "$PUSHED" = "true" ]; then
                       section "Updated" "$UPDATED"
                   fi
                   section "Held back" "$FAILED"
                   section "Warnings" "$WARNED"
-                  if [ -n "$PR_URL" ]; then lines+=("" "PR: $PR_URL"); fi
                   lines+=("" "Run: $RUN_URL")
 
                   content=$(printf '%s\n' "${lines[@]}")
