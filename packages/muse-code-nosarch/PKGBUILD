@@ -4,7 +4,7 @@
 
 pkgname=muse-code-nosarch
 pkgdesc="Muse Code - Meta's terminal-based AI coding agent"
-pkgver=1.5.1.R11278.1
+pkgver=1.5.4.R11531.1
 pkgrel=1
 url="https://dev.meta.ai/products/muse-code"
 license=('LicenseRef-Muse-Code')
@@ -27,7 +27,7 @@ source=(
     "LICENSE-README"
 )
 sha256sums=(
-    '2b1058e2aff3ed9e5d80c07a9e293ba90f27409efae0b1d9dff728c32197fbec'
+    '1c0648c6ebae998b31b94e5ff9f5d6779332ec4cd6b61b0e68b273905bb7f8c8'
     '5c4f8cfa1fb7f735e79ffe10bf07672b95fcfe648747bad6a902ecb56f598372'
 )
 
