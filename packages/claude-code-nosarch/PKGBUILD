@@ -3,7 +3,7 @@
 
 pkgname=claude-code-nosarch
 pkgdesc="Claude Code - Anthropic's agentic coding tool for the terminal"
-pkgver=2.1.357
+pkgver=2.1.358
 pkgrel=1
 url="https://code.claude.com/docs/en/overview"
 license=('LicenseRef-Anthropic-Commercial-TOS')
@@ -18,7 +18,7 @@ source=(
     "LICENSE.md::https://raw.githubusercontent.com/anthropics/claude-code/v$pkgver/LICENSE.md"
     "claude-wrapper.sh"
 )
-sha256sums=('347e947ec92a9dab9bc8eb950a999985c59fdd600b1abfb410c98ac7947c3cc1'
+sha256sums=('cbf003942505c24e9974011e5b06e8228db7fda790ec46d0853a9ddddd59a476'
             '728158fd1037143fad6907e8fa34804177e598b7326519503fe83cafdef849e6'
             '94381829093f800d88686fc7d3cbee22de931ac7c2b17dceca3e8f7bf1750c63')
 
