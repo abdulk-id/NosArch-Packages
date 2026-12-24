@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "json",
+    "url": "https://static.devin.ai/cli/current/manifest.json",
+    "selector": "version"
+}

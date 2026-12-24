@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github Jguer/yay
 
 pkgname=yay-nosarch
 pkgdesc="Yet another yogurt. Pacman wrapper and AUR helper written in go"

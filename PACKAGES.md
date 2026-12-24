@@ -17,43 +17,44 @@ stops the AUR's `yay` from being installed beside it.
 
 ---
 
-## Upstream Directives
+## Upstream Metadata
 
-Upstream directives tell the custom package tool how to find the current version of the app.
+Upstream metadata tells the custom package tool how to find the current version of the app.
 
-Add one `# nosarch-upstream:` directive near the top of the PKGBUILD:
+Add an `upstream.json` next to the package's PKGBUILD, with `"$schema": "../../upstream.schema.json"` for editor
+autocomplete and validation:
 
-```bash
-# nosarch-upstream: github <owner>/<repo>
-# nosarch-upstream: json https://example.com/api/latest version
-# nosarch-upstream: text https://example.com/stable
-# nosarch-upstream: regex https://example.com/download Example-([0-9.]+)-x86_64
+```json
+{ "kind": "github", "repo": "<owner>/<repo>" }
+{ "kind": "json", "url": "https://example.com/api/latest", "selector": "version" }
+{ "kind": "text", "url": "https://example.com/stable" }
+{ "kind": "regex", "url": "https://example.com/download", "pattern": "Example-([0-9.]+)-x86_64" }
 ```
 
-| Name            | Form                      | Use when                                   |
+| Name            | Fields                    | Use when                                   |
 | --------------- | ------------------------- | ------------------------------------------ |
-| GitHub Releases | `github <owner>/<repo>`   | The app has GitHub releases                |
-| JSON Endpoint   | `json <url> <dotted.key>` | The vendor has an update endpoint          |
-| Raw Text        | `text <url>`              | The vendor publishes a bare version string |
-| Regex           | `regex <url> <pattern>`   | Neither of the above                       |
+| GitHub Releases | `github`, `repo`          | The app has GitHub releases                |
+| JSON Endpoint   | `json`, `url`, `selector` | The vendor has an update endpoint          |
+| Raw Text        | `text`, `url`             | The vendor publishes a bare version string |
+| Regex           | `regex`, `url`, `pattern` | Neither of the above                       |
 
-The directive is optional. Without it the package is not version-checked.
+The metadata is optional. Without it the package is not version-checked.
 
-### Regex directive
+### Regex
 
 > `regex` is fragile and should be a last resort. `regex` scrapes a page meant for a browser, and any restyle can
 > move or reword the surrounding text. Use `regex` only when a page is truly the only place the version is published.
 
-The refresher fetches `<url>` as plain text (the raw HTML) and runs `<pattern>` against it as a Python regex. Whatever
+The refresher fetches `url` as plain text (the raw HTML) and runs `pattern` against it as a Python regex. Whatever
 the capture group `(...)` matches is treated as the current upstream version.
 
-Example: a vendor's download page contains `href="/dl/Example-2.4.1-x86_64.AppImage"`. The directive
-`# nosarch-upstream: regex https://example.com/download Example-([0-9.]+)-x86_64` matches that text and captures
-`2.4.1`.
+Example: a vendor's download page contains `href="/dl/Example-2.4.1-x86_64.AppImage"`. The metadata
+`{ "kind": "regex", "url": "https://example.com/download", "pattern": "Example-([0-9.]+)-x86_64" }` matches that text
+and captures `2.4.1`.
 
 ### What an update changes
 
-Updating a PKGBUILD depends on the directive.
+Updating a PKGBUILD depends on the metadata's kind.
 
 #### GitHub Releases
 
@@ -107,12 +108,12 @@ When `updpkgsums` changes a hash for a file whose URL did not change, look at wh
 
 #### Regex
 
-The regex gives you a version, but nothing about the URL. Open the page the directive scrapes and check that the
+The regex gives you a version, but nothing about the URL. Open the page the metadata scrapes and check that the
 download link still has the shape `source=()` expects.
 
 If `refresh` reports the lookup failed (exit `2`, "lookup failed") instead of a version, the page changed and the
 pattern no longer matches. Fix the pattern first: open the raw HTML (`curl --location "<url>" | less`), find the new
-text around the version, and update the directive. Then bump as usual.
+text around the version, and update `upstream.json`. Then bump as usual.
 
 ## Self-updates
 
@@ -123,15 +124,13 @@ that it is being managed by a pacman package.
 
 ---
 
-## How To
+## Add a package
 
-### Add a package
-
-#### 1. Create the directory
+### 1. Create the directory
 
 Under `packages/`, named exactly as the `pkgname` it will build, suffixed with `-nosarch`.
 
-#### 2. Get the download URL and its checksum
+### 2. Get the download URL and its checksum
 
 The goal is to find the actual files `package()` needs to fetch, and pin each with a checksum.
 
@@ -144,7 +143,7 @@ The goal is to find the actual files `package()` needs to fetch, and pin each wi
 
 - **`curl https://... | bash` installer**: Read the installer script to find the URL(s) it fetches (a `.deb`, tarball,
   or binary), and pin those. If the script builds the URL from a version string, that version is what
-  [upstream directive](#upstream-directives) needs to track.
+  [upstream metadata](#upstream-metadata) needs to track.
 
     ```sh
     curl --location "<installer-url>" | less   # read it, don't run it
@@ -154,12 +153,12 @@ The goal is to find the actual files `package()` needs to fetch, and pin each wi
 
 Pin every hash so if the bytes at a pinned URL change, the build fails instead of installing something unexpected.
 
-#### 3. Write the PKGBUILD
+### 3. Write the PKGBUILD
 
 Writing style:
 
-- `# Maintainer: NosArch` as the first line, with the `# nosarch-upstream:` directive
-  ([Upstream Directives](#upstream-directives)) as the comment block right after it.
+- `# Maintainer: NosArch` as the first line. The package's `upstream.json`
+  ([Upstream Metadata](#upstream-metadata)) lives next to the PKGBUILD.
 - Group the rest into two blocks, separated by a blank line:
     - Package info first, in this order: `pkgname`, `pkgdesc`, `pkgver`, `pkgrel`, `url`, `license`.
     - Build info second, in this order: `arch`, `depends`, `options`, `provides`, `conflicts`, `source`, `sha256sums`.
@@ -176,17 +175,17 @@ NosArch's packaging conventions:
 - Always install shell completions if the package offers them. Guard the generation with `|| true` and only install a
   completion file if it came out non-empty. Missing completions should not fail the build.
 
-#### 4. Declare where upstream lives
+### 4. Declare where upstream lives
 
-Add the `# nosarch-upstream:` directive described in [Upstream Directives](#upstream-directives).
+Add the package's `upstream.json` as described in [Upstream Metadata](#upstream-metadata).
 
-#### 5. Test it
+### 5. Test it
 
 1. Verify the PKGBUILD is valid: `python3 custom_pkg_tool.py validate --package <package-name>`
     - Pass `--build` so namcap can audit `depends` (slower process).
 2. Check that the package actually installs to only the intended paths: `pacman --query --list --file *.pkg.tar.zst`
 
-### Update a package
+## Update a package
 
 To update the PKGBUILDs:
 

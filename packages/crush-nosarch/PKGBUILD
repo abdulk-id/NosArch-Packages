@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github charmbracelet/crush
 
 pkgname=crush-nosarch
 pkgdesc="Crush - a glamorous, terminal-first AI assistant for software development"

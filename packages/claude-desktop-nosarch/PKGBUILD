@@ -1,8 +1,6 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: regex https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages [\s\S]*claude-desktop_([0-9][0-9.]*)_amd64\.deb
-#
-# regex directive used because the `Packages` file is just text, not a webpage for a browser
+# upstream.json uses regex because the `Packages` file is plain text, not a webpage for a browser
 
 pkgname=claude-desktop-nosarch
 pkgdesc="Official Claude AI desktop app from Anthropic — Chat, Cowork, and Claude Code"

@@ -8,8 +8,7 @@ description: Write a PKGBUILD following NosArch's styling. Use when asked to wri
 Writing style:
 
 - `# Maintainer: NosArch` as the first line.
-- The `# nosarch-upstream:` directive ([Upstream Directives](PACKAGES.md#upstream-directives)) right after the blank
-  line after the maintainer line.
+- The package's `upstream.json` ([Upstream Metadata](PACKAGES.md#upstream-metadata)) next to the PKGBUILD.
 - Variables:
     - Package vars first, in this order: `pkgname`, `pkgdesc`, `pkgver`, `pkgrel`, `url`, `license`.
     - Build vars second, in this order:

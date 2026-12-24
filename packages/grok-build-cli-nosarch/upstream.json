@@ -1,0 +1,5 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "text",
+    "url": "https://x.ai/cli/unified/latest"
+}

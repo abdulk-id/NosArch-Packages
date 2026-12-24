@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: json https://cursor.com/api/download?platform=linux-x64&releaseTrack=stable version
 
 pkgname=grok-build-nosarch
 pkgdesc="Grok Build - AI-first coding desktop app (formerly Cursor)"

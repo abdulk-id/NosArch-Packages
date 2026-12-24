@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github Morganamilo/paru
 
 pkgname=paru-nosarch
 pkgdesc="Feature packed AUR helper"

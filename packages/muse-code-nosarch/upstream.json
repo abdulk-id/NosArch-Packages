@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "json",
+    "url": "https://api.meta.ai/muse-code/channels/muse-stable",
+    "selector": "version"
+}

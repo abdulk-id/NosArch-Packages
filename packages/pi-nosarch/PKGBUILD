@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github earendil-works/pi
 
 pkgname=pi-nosarch
 pkgdesc="Pi - minimal extensible terminal AI coding agent harness"

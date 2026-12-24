@@ -5,7 +5,7 @@ Usage: python3 custom_pkg_tool.py <COMMAND> [OPTIONS]
 
 Commands:
     validate   Check PKGBUILDs for correctness: they parse correctly, pass structural checks, and pass `namcap` audit.
-    refresh    Check which packages are outdated against their upstream directive.
+    refresh    Check which packages are outdated against their upstream metadata.
     update     Update outdated packages to their upstream version. Restores the PKGBUILD if update failed.
 
 Options (all commands):
@@ -26,7 +26,7 @@ Environment (update):
 
 Exit codes:
     0   Everything is valid and at the latest version.
-    1   Error: a PKGBUILD does not parse, fails validation, trips namcap, has a broken upstream directive, or an
+    1   Error: a PKGBUILD does not parse, fails validation, trips namcap, has broken upstream metadata, or an
         update could not be applied.
     2   Warning: a package is outdated, has no upstream to check, or could not be looked up. Builds still succeed.
 
@@ -66,9 +66,9 @@ EXIT_WARNING: int = 2
 
 # Lines of `namcap --list` look like "elfpaths  : Check about ELF files ...".
 NAMCAP_RULE_PATTERN: re.Pattern[str] = re.compile(r"^(\S+)\s+: ", re.MULTILINE)
-UPSTREAM_DIRECTIVE_PATTERN: re.Pattern[str] = re.compile(
-    r"^#\s*nosarch-upstream:\s*(.+?)\s*$", re.MULTILINE
-)
+# Upstream metadata lives next to the PKGBUILD, one file per package.
+UPSTREAM_FILE: str = "upstream.json"
+UPSTREAM_KINDS: tuple[str, ...] = ("github", "json", "text", "regex")
 
 _NAMCAP_ALL_RULES: set[str] | None = None
 _NAMCAP_ACTIVE_RULES: list[str] | None = None
@@ -90,7 +90,7 @@ STALE_CONNECTION_ERRORS: tuple[type[BaseException], ...] = (
 )
 
 # What `fetch()` raises when the network (or the server) fails. None of it means the upstream
-# directive in the PKGBUILD is broken, so callers report it as a lookup failure, not an error.
+# metadata is broken, so callers report it as a lookup failure, not an error.
 NETWORK_ERRORS: tuple[type[BaseException], ...] = (
     urllib.error.URLError,
     OSError,
@@ -283,29 +283,55 @@ def read_srcinfo(package_dir: Path) -> dict[str, list[str]]:
 
 
 def read_upstream(package_dir: Path) -> Upstream | None:
-    """Parses the `# nosarch-upstream:` directive from a PKGBUILD, if present."""
-    match: re.Match[str] | None = UPSTREAM_DIRECTIVE_PATTERN.search((package_dir / "PKGBUILD").read_text())
+    """
+    Reads a package's `upstream.json`, if present.
 
-    if match is None:
+    Raises `ValueError` when the file is not valid metadata.
+    """
+    path: Path = package_dir / UPSTREAM_FILE
+
+    if not path.is_file():
         return None
 
-    parts: list[str] = match.group(1).split()
+    try:
+        data: Any = json.loads(path.read_text())
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{UPSTREAM_FILE} is not valid JSON: {error}") from error
 
-    if len(parts) < 2:
-        return None
+    if not isinstance(data, dict):
+        raise ValueError(f"{UPSTREAM_FILE} must contain a JSON object")
 
-    kind: str = parts[0]
+    data = {key: value for key, value in data.items() if key != "$schema"}
+
+    kind: Any = data.get("kind")
+
+    if kind not in UPSTREAM_KINDS:
+        raise ValueError(f"unknown 'kind' {kind!r} (expected one of: {', '.join(UPSTREAM_KINDS)})")
 
     if kind == "github":
-        return Upstream(kind=kind, url=f"https://api.github.com/repos/{parts[1]}/releases/latest")
+        repo: Any = data.get("repo")
+        parts: list[str] = repo.split("/") if isinstance(repo, str) else []
+
+        if len(parts) != 2 or not all(parts):
+            raise ValueError("'github' needs a 'repo' of the form '<owner>/<name>'")
+
+        return Upstream(kind=kind, url=f"https://api.github.com/repos/{repo}/releases/latest")
+
+    url: Any = data.get("url")
+
+    if not isinstance(url, str) or not url:
+        raise ValueError(f"'{kind}' needs a 'url'")
 
     if kind == "text":
-        return Upstream(kind=kind, url=parts[1])
+        return Upstream(kind=kind, url=url)
 
-    if len(parts) < 3:
-        return None
+    key: str = "selector" if kind == "json" else "pattern"
+    selector: Any = data.get(key)
 
-    return Upstream(kind=kind, url=parts[1], selector=" ".join(parts[2:]))
+    if not isinstance(selector, str) or not selector:
+        raise ValueError(f"'{kind}' needs a '{key}'")
+
+    return Upstream(kind=kind, url=url, selector=selector)
 
 
 class _HttpSession:
@@ -707,10 +733,14 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
     versions: list[str] = fields.get("pkgver", [])
     result.current_version = versions[0] if versions else None
 
-    upstream: Upstream | None = read_upstream(package_dir)
+    try:
+        upstream: Upstream | None = read_upstream(package_dir)
+    except ValueError as error:
+        result.problems.append(f"upstream metadata is broken: {error}")
+        return result
 
     if upstream is None:
-        result.warnings.append("no '# nosarch-upstream:' directive, cannot check freshness")
+        result.warnings.append(f"no {UPSTREAM_FILE}, cannot check freshness")
         return result
 
     if not quiet:
@@ -721,7 +751,7 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
     except NETWORK_ERRORS as error:
         result.warnings.append(f"upstream lookup failed: {error}")
     except (ValueError, json.JSONDecodeError) as error:
-        result.problems.append(f"upstream directive is broken: {error}")
+        result.problems.append(f"upstream version could not be read: {error}")
 
     return result
 
@@ -987,10 +1017,14 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
     pkgbuild: Path = directory / "PKGBUILD"
     original: str = pkgbuild.read_text()
 
-    upstream: Upstream | None = read_upstream(directory)
+    try:
+        upstream: Upstream | None = read_upstream(directory)
+    except ValueError as error:
+        say(f"upstream metadata is broken: {error}", always=True)
+        return "failed"
 
     if upstream is None:
-        say("no '# nosarch-upstream:' directive, skipping")
+        say(f"no {UPSTREAM_FILE}, skipping")
         return "skipped"
 
     upstream_body: str | None = None
@@ -1002,7 +1036,7 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
         say(f"upstream lookup failed: {error}", always=True)
         return "needs-manual"
     except (ValueError, json.JSONDecodeError) as error:
-        say(f"upstream directive is broken: {error}", always=True)
+        say(f"upstream version could not be read: {error}", always=True)
         return "failed"
 
     current: str | None = _pkgver(original)

@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: json https://api.meta.ai/muse-code/channels/muse-stable version
 
 pkgname=muse-code-nosarch
 pkgdesc="Muse Code - Meta's terminal-based AI coding agent"

@@ -1,0 +1,5 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "github",
+    "repo": "Morganamilo/paru"
+}

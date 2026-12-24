@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: json https://windsurf-stable.codeium.com/api/update/linux-x64/stable/latest windsurfVersion
 
 pkgname=devin-desktop-nosarch
 pkgdesc="Desktop application for Devin, Cognition's AI software engineer"

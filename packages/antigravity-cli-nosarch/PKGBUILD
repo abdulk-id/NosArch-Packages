@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github google-antigravity/antigravity-cli
 
 pkgname=antigravity-cli-nosarch
 pkgdesc="Antigravity CLI - Google's terminal AI coding agent"

@@ -1,0 +1,70 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/abdulk-id/NosArch-Packages/master/upstream.schema.json",
+    "title": "NosArch upstream metadata",
+    "description": "Where the custom package tool looks up the current upstream version of a package.",
+    "type": "object",
+    "required": ["$schema", "kind"],
+    "properties": {
+        "$schema": {
+            "const": "../../upstream.schema.json"
+        },
+        "kind": {
+            "description": "How the upstream version is looked up.",
+            "enum": ["github", "json", "text", "regex"]
+        }
+    },
+    "oneOf": [
+        {
+            "properties": {
+                "kind": { "const": "github" },
+                "repo": {
+                    "description": "GitHub repository as <owner>/<name>.",
+                    "type": "string",
+                    "pattern": "^[^/\\s]+/[^/\\s]+$"
+                }
+            },
+            "required": ["kind", "repo"]
+        },
+        {
+            "properties": {
+                "kind": { "const": "json" },
+                "url": { "$ref": "#/$defs/url" },
+                "selector": {
+                    "description": "Dotted key path to the version in the endpoint's JSON response.",
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": ["kind", "url", "selector"]
+        },
+        {
+            "properties": {
+                "kind": { "const": "text" },
+                "url": { "$ref": "#/$defs/url" }
+            },
+            "required": ["kind", "url"]
+        },
+        {
+            "properties": {
+                "kind": { "const": "regex" },
+                "url": { "$ref": "#/$defs/url" },
+                "pattern": {
+                    "description": "Python regex whose first capture group is the current version.",
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": ["kind", "url", "pattern"]
+        }
+    ],
+    "unevaluatedProperties": false,
+    "$defs": {
+        "url": {
+            "description": "Endpoint to fetch for the version.",
+            "type": "string",
+            "format": "uri",
+            "minLength": 1
+        }
+    }
+}

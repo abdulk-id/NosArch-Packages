@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: text https://x.ai/cli/unified/latest
 
 pkgname=grok-build-cli-nosarch
 pkgdesc="Grok Build TUI - xAI's terminal-based AI coding agent with Cursor's agent harness"

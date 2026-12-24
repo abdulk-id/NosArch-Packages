@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github github/app
 
 pkgname=github-copilot-app-nosarch
 pkgdesc="Agent-native desktop app for finding, running, steering and landing work on GitHub"

@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: json https://static.devin.ai/cli/current/manifest.json version
 
 pkgname=devin-cli-nosarch
 pkgdesc="Command-line interface for Devin, Cognition's AI software engineer"

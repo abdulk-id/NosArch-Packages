@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "regex",
+    "url": "https://api.github.com/repos/MoonshotAI/kimi-code/releases?per_page=100",
+    "pattern": "@moonshot-ai/kimi-code@([0-9]+\\.[0-9]+\\.[0-9]+)\""
+}

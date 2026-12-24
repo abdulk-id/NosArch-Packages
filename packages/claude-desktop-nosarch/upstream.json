@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "regex",
+    "url": "https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages",
+    "pattern": "[\\s\\S]*claude-desktop_([0-9][0-9.]*)_amd64\\.deb"
+}

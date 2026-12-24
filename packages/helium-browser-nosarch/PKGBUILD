@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github imputnet/helium-linux
 
 pkgname=helium-browser-nosarch
 pkgdesc="Private, fast, and honest web browser based on Chromium"

@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github pingdotgg/t3code
 
 pkgname=t3code-cli-nosarch
 pkgdesc="Run the T3 Code server and web client"

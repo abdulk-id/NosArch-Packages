@@ -30,9 +30,9 @@ Before creating the package, verify that the package doesn't already exist in Ar
    `curl https://... | bash` installer, read the script with `less` to find the real URL(s) it fetches. Do not run
    the installer.
 3. **Write the PKGBUILD**: Use the `writing-pkgbuilds` skill for writing the PKGBUILD in NosArch's style.
-4. **Declare upstream.** Add one `# nosarch-upstream:` directive so the version checker works:
-   `github <owner>/<repo>` when the app has GitHub releases, otherwise `json`, then `text`, and `regex` only as a
-   last resort (fragile).
+4. **Declare upstream.** Add the package's `upstream.json` so the version checker works:
+   `{ "kind": "github", "repo": "<owner>/<repo>" }` when the app has GitHub releases, otherwise `json`, then
+   `text`, and `regex` only as a last resort (fragile).
 5. **Validate**: run `python3 custom_pkg_tool.py validate --package <pkgname>`. Offer `--build` too so namcap
    audits `depends` (slower). Also check what the package would install: `pacman --query --list --file *.pkg.tar.zst`.
 

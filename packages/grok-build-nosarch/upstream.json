@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "json",
+    "url": "https://cursor.com/api/download?platform=linux-x64&releaseTrack=stable",
+    "selector": "version"
+}

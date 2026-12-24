@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github XiaomiMiMo/MiMo-Code
 
 pkgname=mimocode-nosarch
 pkgdesc="MiMo Code - Xiaomi's agentic coding CLI"

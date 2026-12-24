@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github can1357/oh-my-pi
 
 pkgname=omp-nosarch
 pkgdesc="omp - a coding agent with the IDE wired in"

@@ -1,8 +1,6 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: regex https://persistent.oaistatic.com/codex-app-prod/linux/deb/dists/stable/main/binary-amd64/Packages Version: ([0-9.]+)
-#
-# regex directive used because the link has just text; it is not a webpage for a browser
+# upstream.json uses regex because the link is plain text; it is not a webpage for a browser
 
 pkgname=chatgpt-desktop-nosarch
 pkgdesc="ChatGPT by OpenAI"

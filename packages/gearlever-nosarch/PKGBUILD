@@ -1,6 +1,5 @@
 # Maintainer: NosArch
 #
-# nosarch-upstream: github mijorus/gearlever
 
 pkgname=gearlever-nosarch
 pkgdesc="Utility to manage AppImages with ease"
