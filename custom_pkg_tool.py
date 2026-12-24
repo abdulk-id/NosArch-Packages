@@ -11,6 +11,7 @@ Commands:
 Options (all commands):
     -p, --package    Only this package. (can be repeated)
     -q, --quiet      Only print packages that have something to report.
+    --json           Print a single JSON report instead of human-readable text.
     -h, --help       Show this message.
 
 Options (validate):
@@ -18,11 +19,14 @@ Options (validate):
 
 Options (update):
     -n, --dry-run    Only print what would change, without making any changes.
+    --isolate        Revert any package that ends in errors, so one broken
+                     package never holds back the rest.
 
 Environment (update):
     NOSARCH_VALIDATE_AFTER_UPDATE   When set to true, run `validate --build` on each package that was updated.
                                     Otherwise, if stdin is a TTY, prompt to validate updated packages after a successful
                                     update. Quiet mode and non-interactive runs do not prompt.
+    NOSARCH_ISOLATE                 When set to true, behaves like --isolate.
 
 Exit codes:
     0   Everything is valid and at the latest version.
@@ -72,6 +76,9 @@ UPSTREAM_KINDS: tuple[str, ...] = ("github", "json", "text", "regex")
 
 _NAMCAP_ALL_RULES: set[str] | None = None
 _NAMCAP_ACTIVE_RULES: list[str] | None = None
+
+# Set once in main() before any worker threads start, so `--json` keeps stdout clean.
+_JSON_MODE: bool = False
 
 T = TypeVar("T")
 
@@ -140,10 +147,26 @@ class Result:
     """Outcome of checking a single package directory."""
 
     name: str
+    outcome: str | None = None
     current_version: str | None = None
     upstream_version: str | None = None
     problems: list[str] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serializable view of this result."""
+        data: dict[str, Any] = {
+            "name": self.name,
+            "problems": list(self.problems),
+            "warnings": list(self.warnings),
+        }
+        if self.outcome is not None:
+            data["outcome"] = self.outcome
+        if self.current_version is not None:
+            data["current_version"] = self.current_version
+        if self.upstream_version is not None:
+            data["upstream_version"] = self.upstream_version
+        return data
 
     @property
     def outdated(self) -> bool:
@@ -1003,7 +1026,17 @@ def _merge_checksums(before: str, after: str) -> str:
     return block.sub(swap, before)
 
 
-def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
+def revert_package(directory: Path, original: str, known_entries: set[str]) -> None:
+    """Restores a package directory to its pre-update state, without git."""
+    (directory / "PKGBUILD").write_text(original)
+
+    for entry in set(os.listdir(directory)) - known_entries - {"PKGBUILD"}:
+        leftover: Path = directory / entry
+        if leftover.is_file():
+            leftover.unlink()
+
+
+def update_package(directory: Path, dry_run: bool, quiet: bool) -> Result:
     """
     Outcome: "current" | "updated" | "skipped" | "needs-manual" | "failed".
     Prints its own progress and notes. The caller prints the end summary.
@@ -1011,21 +1044,28 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
     name: str = directory.name
 
     def say(message: str, *, always: bool = False) -> None:
+        if _JSON_MODE:
+            return
         if always or not quiet:
-            print(f"[UPDATE] {name}: {message}")
+            print(f"[UPDATE] {name}: {message}", flush=True)
 
     pkgbuild: Path = directory / "PKGBUILD"
     original: str = pkgbuild.read_text()
+    known_entries: set[str] = set(os.listdir(directory))
+
+    def finish(outcome: str, problems: list[str] | None = None, warnings: list[str] | None = None) -> Result:
+        return Result(name=name, outcome=outcome, problems=problems or [], warnings=warnings or [])
 
     try:
         upstream: Upstream | None = read_upstream(directory)
     except ValueError as error:
-        say(f"upstream metadata is broken: {error}", always=True)
-        return "failed"
+        message = f"upstream metadata is broken: {error}"
+        say(message, always=True)
+        return finish("failed", problems=[message])
 
     if upstream is None:
         say(f"no {UPSTREAM_FILE}, skipping")
-        return "skipped"
+        return finish("skipped")
 
     upstream_body: str | None = None
 
@@ -1033,27 +1073,31 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
         upstream_body = fetch(upstream.url)
         upstream_ver: str = upstream_version_from_body(upstream, upstream_body)
     except NETWORK_ERRORS as error:
-        say(f"upstream lookup failed: {error}", always=True)
-        return "needs-manual"
+        message = f"upstream lookup failed: {error}"
+        say(message, always=True)
+        return finish("needs-manual", problems=[message])
     except (ValueError, json.JSONDecodeError) as error:
-        say(f"upstream version could not be read: {error}", always=True)
-        return "failed"
+        message = f"upstream version could not be read: {error}"
+        say(message, always=True)
+        return finish("failed", problems=[message])
 
     current: str | None = _pkgver(original)
 
     if current is None:
-        say("no 'pkgver=' line found", always=True)
-        return "failed"
+        message = "no 'pkgver=' line found"
+        say(message, always=True)
+        return finish("failed", problems=[message])
 
     if vercmp(current, upstream_ver) >= 0:
         say(f"current at {current}")
-        return "current"
+        return finish("current")
 
     say(f"{current} -> {upstream_ver}")
 
     if dry_run:
         say(f"would set pkgver={upstream_ver}, reset pkgrel, refresh checksums")
-        return "updated"
+        return finish("updated")
+
 
     # An endpoint may hand back a version with dashes (`2026.10.01-e373342`) while
     # pkgver carries dots (`2026.10.01.e373342`). Try the raw form first (it may be what
@@ -1066,7 +1110,6 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
     last_error: str = "no candidate applied"
 
     for candidate in candidates:
-        known_entries: set[str] = set(os.listdir(directory))
         text: str = _set_field(original, "pkgver", candidate)
         text = _set_field(text, "pkgrel", "1")
         pkgbuild.write_text(text)
@@ -1077,11 +1120,14 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
             last_error = f"PKGBUILD does not parse with pkgver={candidate}: {error}"
             continue
 
+        manual_notes: list[str] = []
+
         if upstream.kind == "json":
             text, synced, manual = _sync_json_variables(text, fields, upstream, body=upstream_body)
 
             for note in manual:
                 say(note, always=True)
+                manual_notes.append(note)
 
             if synced:
                 say(f"synced extra variables: {', '.join(synced)}")
@@ -1098,11 +1144,7 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
         )
 
         # updpkgsums downloads sources into the package directory; they are cache, not files.
-        for leftover in set(os.listdir(directory)) - known_entries - {"PKGBUILD"}:
-            leftover_path: Path = directory / leftover
-
-            if leftover_path.is_file():
-                leftover_path.unlink()
+        revert_package(directory, text, known_entries)
 
         if sums.returncode != 0:
             tail: str = "\n".join(sums.stderr.strip().splitlines()[-5:])
@@ -1111,12 +1153,13 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> str:
 
         pkgbuild.write_text(_merge_checksums(text, pkgbuild.read_text()))
 
-        return "updated"
+        return finish("updated", warnings=manual_notes)
 
-    pkgbuild.write_text(original)
+    revert_package(directory, original, known_entries)
     say("restored the original PKGBUILD", always=True)
     say(last_error, always=True)
-    return "failed"
+    return finish("failed", problems=[last_error])
+
 
 
 # ---------------------------------------------------------------------------
@@ -1289,13 +1332,33 @@ def _exit_status(results: list[Result]) -> int:
 # ---------------------------------------------------------------------------
 
 
+def print_json_report(command: str, results: list[Result], exit_code: int) -> None:
+    """Emits one JSON object on stdout containing every package's outcome and messages."""
+    report: dict[str, Any] = {
+        "command": command,
+        "exit_code": exit_code,
+        "packages": {result.name: result.to_dict() for result in results},
+    }
+    print(json.dumps(report, indent=2))
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     directories: list[Path] = package_dirs(args.package)
 
     if not directories:
-        if not args.quiet:
+        if not args.quiet and not args.json:
             print("[VALIDATE] No custom packages found.")
+        if args.json:
+            print_json_report("validate", [], EXIT_OK)
         return EXIT_OK
+
+    if args.json:
+        have_namcap: bool = shutil.which("namcap") is not None
+        worker = partial(validate_package, build=args.build, have_namcap=have_namcap, quiet=True)
+        results: list[Result] = map_package_dirs(directories, worker, "VALIDATE", True, heavy=args.build)
+        status: int = _exit_status(results)
+        print_json_report("validate", results, status)
+        return status
 
     return validate_directories(directories, args.build, args.quiet)
 
@@ -1304,13 +1367,20 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     directories: list[Path] = package_dirs(args.package)
 
     if not directories:
-        if not args.quiet:
+        if not args.quiet and not args.json:
             print("[REFRESH] No custom packages found.")
+        if args.json:
+            print_json_report("refresh", [], EXIT_OK)
         return EXIT_OK
 
     inner_quiet: bool = args.quiet or len(directories) > 1
-    worker = partial(refresh_package, quiet=inner_quiet)
-    results: list[Result] = map_package_dirs(directories, worker, "REFRESH", args.quiet)
+    worker = partial(refresh_package, quiet=inner_quiet or args.json)
+    results: list[Result] = map_package_dirs(directories, worker, "REFRESH", args.quiet or args.json)
+
+    if args.json:
+        status = _exit_status(results)
+        print_json_report("refresh", results, status)
+        return status
 
     report_refresh(results, args.quiet)
 
@@ -1358,21 +1428,31 @@ def _print_update_summary(grouped: dict[str, list[str]], total: int, dry_run: bo
 
 
 def cmd_update(args: argparse.Namespace) -> int:
-    if os.geteuid() == 0:
-        print("[UPDATE] ERROR: run this as a normal user, not root. makepkg/updpkgsums refuse root,")
-        print("[UPDATE]        and a root edit would change PKGBUILD ownership under your repo.")
+    quiet: bool = args.quiet or args.json
+    isolate: bool = args.isolate or _env_truthy("NOSARCH_ISOLATE")
+
+    def fail(message: str) -> int:
+        if args.json:
+            print(json.dumps({"command": "update", "exit_code": EXIT_ERROR, "error": message}, indent=2))
+        else:
+            print(f"[UPDATE] ERROR: {message}")
         return EXIT_ERROR
+
+    if os.geteuid() == 0:
+        return fail("run this as a normal user, not root. makepkg/updpkgsums refuse root, "
+                    "and a root edit would change PKGBUILD ownership under your repo.")
 
     for tool in ("makepkg", "updpkgsums"):
         if shutil.which(tool) is None:
-            print(f"[UPDATE] ERROR: '{tool}' not found. Install base-devel and pacman-contrib.")
-            return EXIT_ERROR
+            return fail(f"'{tool}' not found. Install base-devel and pacman-contrib.")
 
     directories: list[Path] = package_dirs(args.package)
 
     if not directories:
-        if not args.quiet:
+        if not quiet:
             print("[UPDATE] No custom packages found.")
+        if args.json:
+            print_json_report("update", [], EXIT_OK)
         return EXIT_OK
 
     grouped: dict[str, list[str]] = {
@@ -1382,36 +1462,51 @@ def cmd_update(args: argparse.Namespace) -> int:
         "needs-manual": [],
         "failed": [],
     }
+    results: dict[str, Result] = {}
     updated_directories: list[Path] = []
+    originals: dict[str, tuple[str, set[str]]] = {
+        directory.name: ((directory / "PKGBUILD").read_text(), set(os.listdir(directory)))
+        for directory in directories
+    }
 
-    def run_update(directory: Path) -> tuple[Path, str]:
-        inner_quiet: bool = args.quiet or len(directories) > 1
-        return directory, update_package(directory, args.dry_run, inner_quiet)
+    def run_update(directory: Path) -> tuple[Path, Result]:
+        inner_quiet: bool = quiet or len(directories) > 1
+        result = update_package(directory, args.dry_run, inner_quiet)
 
-    if not args.quiet and len(directories) > 1:
+        if isolate and not args.dry_run and result.has_errors:
+            original, entries = originals[directory.name]
+            revert_package(directory, original, entries)
+
+        return directory, result
+
+    if not quiet and len(directories) > 1:
         print(
             f"[UPDATE] Checking {len(directories)} package(s) ({_parallel_workers(len(directories))} at a time)...",
             flush=True,
         )
 
     if len(directories) <= 1:
-        update_results: list[tuple[Path, str]] = []
+        update_results: list[tuple[Path, Result]] = []
 
         for index, directory in enumerate(directories, start=1):
-            if not args.quiet:
+            if not quiet:
                 print(f"[UPDATE] Checking {directory.name} ({index}/{len(directories)})...", flush=True)
             update_results.append(run_update(directory))
+
     else:
         with ThreadPoolExecutor(max_workers=_parallel_workers(len(directories))) as pool:
             update_results = list(pool.map(run_update, directories))
 
-    for directory, outcome in update_results:
-        grouped[outcome].append(directory.name)
+    for directory, result in update_results:
+        assert result.outcome is not None
+        grouped[result.outcome].append(directory.name)
+        results[directory.name] = result
 
-        if outcome == "updated" and not args.dry_run:
+        if result.outcome == "updated" and not args.dry_run:
             updated_directories.append(directory)
 
-    _print_update_summary(grouped, len(directories), args.dry_run, args.quiet)
+    if not args.json:
+        _print_update_summary(grouped, len(directories), args.dry_run, quiet)
 
     update_exit: int = EXIT_OK
 
@@ -1420,10 +1515,33 @@ def cmd_update(args: argparse.Namespace) -> int:
     elif grouped["needs-manual"]:
         update_exit = EXIT_WARNING
 
-    if _should_validate_after_update(updated_directories, args.dry_run, args.quiet):
-        if not args.quiet:
+    if _should_validate_after_update(updated_directories, args.dry_run, quiet):
+        if not quiet:
             print()
-        return _combine_exit_status(update_exit, validate_directories(updated_directories, True, args.quiet))
+        have_namcap: bool = shutil.which("namcap") is not None
+        worker = partial(validate_package, build=True, have_namcap=have_namcap, quiet=True)
+        validation: list[Result] = map_package_dirs(updated_directories, worker, "VALIDATE", quiet, heavy=True)
+
+        if not quiet:
+            report_validate(validation, quiet)
+
+        for result in validation:
+            package: Result = results[result.name]
+            package.problems.extend(result.problems)
+            package.warnings.extend(result.warnings)
+
+            if result.has_errors:
+                grouped["updated"].remove(result.name)
+                grouped["failed"].append(result.name)
+                update_exit = EXIT_ERROR
+                if isolate and not args.dry_run:
+                    directory = next(d for d in updated_directories if d.name == result.name)
+                    original, entries = originals[directory.name]
+                    revert_package(directory, original, entries)
+                    package.problems.append("reverted after validation failed")
+
+    if args.json:
+        print_json_report("update", list(results.values()), update_exit)
 
     return update_exit
 
@@ -1440,6 +1558,7 @@ def main() -> int:
         _ = sub.add_argument(
             "-q", "--quiet", action="store_true", help="only print packages that have something to report"
         )
+        _ = sub.add_argument("--json", action="store_true", help="print a single JSON report to stdout")
 
     validate_parser = subparsers.add_parser("validate", help="check PKGBUILDs for correctness")
     add_shared(validate_parser)
@@ -1455,12 +1574,17 @@ def main() -> int:
     _ = update_parser.add_argument(
         "-n", "--dry-run", action="store_true", help="print what would change, change nothing"
     )
+    _ = update_parser.add_argument(
+        "--isolate", action="store_true", help="revert any package that ends in errors"
+    )
 
     args: argparse.Namespace = parser.parse_args()
+    global _JSON_MODE
+    _JSON_MODE = args.json
 
     swept: list[str] = sweep_scratch()
 
-    if swept and not args.quiet:
+    if swept and not args.quiet and not args.json:
         print(f"[SCRATCH] Removed {len(swept)} leftover scratch directory(ies) under {SCRATCH_DIR}.")
 
     if args.command == "validate":

@@ -1,11 +1,11 @@
 # Scheduled package updates, committed straight to the tracked branch.
 #
 # Every run:
-#   1. Updates each package on its own with
-#      `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p <name>`.
-#   2. Packages that update cleanly are committed and pushed; packages that fail
-#      are reverted and reported, so one broken package never holds back the rest.
-#   3. A Discord message summarizes the run either way.
+#   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update --isolate --json`
+#      bumps each package to its upstream version and validates the updated ones
+#      with a full build. Packages that end in errors are reverted automatically.
+#   2. The clean updates are committed and pushed; a Discord message summarizes
+#      the run either way.
 #
 # Setup (once):
 #   - Repo settings > Actions > General > Workflow permissions:
@@ -15,8 +15,8 @@
 # Notes:
 #   - The job runs in an Arch container because namcap (the build audit) is
 #     only packaged for Arch. The container setup is cheap (~20s).
-#   - custom_pkg_tool.py refuses to update as root, so the update loop runs as
-#     an unprivileged user; only packages/ is handed to it.
+#   - custom_pkg_tool.py refuses to update as root, so the tool runs as an
+#     unprivileged user; only packages/ is handed to it.
 
 name: Update packages
 
@@ -43,7 +43,7 @@ jobs:
             - name: Install tooling
               run: |
                   pacman -Sy --noconfirm archlinux-keyring
-                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git jq
+                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git python3 jq curl
 
             # git must be on PATH before checkout: otherwise actions/checkout
             # falls back to a source archive that has no .git directory.
@@ -57,7 +57,7 @@ jobs:
                   # container. git refuses that mismatch ("not in a git directory"), so normalize it first.
                   chown -R root:root "$GITHUB_WORKSPACE"
 
-                  # custom_pkg_tool.py refuses to update as root, so the update loop runs as a normal user.
+                  # custom_pkg_tool.py refuses to update as root, so the tool runs as a normal user.
                   # Only packages/ is handed over, so git stays usable as root.
                   useradd --create-home builder
                   chown -R builder:builder packages
@@ -66,81 +66,48 @@ jobs:
               id: update
               shell: bash
               run: |
-                  updated=()
-                  failed=()
-                  warned=()
-                  mkdir -p /tmp/updchk
+                  runuser -u builder -m -- env HOME=/home/builder \
+                      NOSARCH_VALIDATE_AFTER_UPDATE=1 \
+                      python3 custom_pkg_tool.py update --isolate --json > /tmp/update.json || true
 
-                  for dir in packages/*/; do
-                      name=$(basename "$dir")
-                      log="/tmp/updchk/$name.log"
+                  python3 - <<'PY' >> "$GITHUB_OUTPUT"
+                  import json, pathlib
+                  report = json.loads(pathlib.Path("/tmp/update.json").read_text())
+                  if "error" in report:
+                      print("failed=" + " ".join(sorted(report["error"].split())))
+                      raise SystemExit(0)
+                  packages = report["packages"]
+                  groups = {
+                      "updated": [n for n, p in packages.items() if p.get("outcome") == "updated" and not p["problems"]],
+                      "failed": [n for n, p in packages.items() if p["problems"]],
+                      "warnings": [n for n, p in packages.items() if p["warnings"]],
+                  }
+                  for key, names in groups.items():
+                      print(f"{key}={' '.join(sorted(names))}")
+                  PY
 
-                      set +e
-                      runuser -u builder -m -- env HOME=/home/builder bash -c \
-                          "cd '$GITHUB_WORKSPACE' && NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update -p '$name'" \
-                          >"$log" 2>&1
-                      status=$?
-                      set -e
-
-                      case $status in
-                          0|2)
-                              # Exit 0 also covers "already current", so only
-                              # count packages that actually changed files.
-                              if [ -n "$(git status --porcelain -- "packages/$name")" ]; then
-                                  updated+=("$name")
-                              fi
-                              if [ $status -eq 2 ]; then
-                                  warned+=("$name")
-                              fi
-                              ;;
-                          *)
-                              failed+=("$name")
-                              # Per-package isolation: one broken package must not
-                              # hold back the others, so its changes are dropped.
-                              git checkout -- "packages/$name" 2>/dev/null || true
-                              git clean -fdxq "packages/$name"
-                              ;;
-                      esac
-                  done
-
-                  {
-                      echo "updated=${updated[*]}"
-                      echo "failed=${failed[*]}"
-                      echo "warned=${warned[*]}"
-                  } >> "$GITHUB_OUTPUT"
-
-                  {
-                      echo "## Package update"
-                      echo
-                      echo "Updated:"
-                      if [ ${#updated[@]} -gt 0 ]; then
-                          for name in "${updated[@]}"; do echo "- ${name%-nosarch}"; done
-                      else
-                          echo "- none"
-                      fi
-                      echo
-                      echo "Held back:"
-                      if [ ${#failed[@]} -gt 0 ]; then
-                          for name in "${failed[@]}"; do echo "- ${name%-nosarch}"; done
-                      else
-                          echo "- none"
-                      fi
-                      if [ ${#warned[@]} -gt 0 ]; then
-                          echo
-                          echo "Warnings:"
-                          for name in "${warned[@]}"; do echo "- ${name%-nosarch}"; done
-                      fi
-                      for name in "${failed[@]}"; do
-                          echo
-                          echo "<details><summary>${name%-nosarch}</summary>"
-                          echo
-                          echo '```'
-                          tail -n 20 "/tmp/updchk/$name.log"
-                          echo '```'
-                          echo
-                          echo "</details>"
-                      done
-                  } >> "$GITHUB_STEP_SUMMARY"
+                  python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+                  import json, pathlib
+                  report = json.loads(pathlib.Path("/tmp/update.json").read_text())
+                  packages = report.get("packages", {})
+                  lines = ["## Package update", ""]
+                  for label, key in [("Updated", "updated"), ("Held back", "failed"), ("Warnings", "warnings")]:
+                      if key == "updated":
+                          names = [n for n, p in packages.items() if p.get("outcome") == "updated" and not p["problems"]]
+                      elif key == "failed":
+                          names = [n for n, p in packages.items() if p["problems"]]
+                      else:
+                          names = [n for n, p in packages.items() if p["warnings"]]
+                      lines.append(f"{label}:")
+                      lines.extend(f"- {n.removesuffix('-nosarch')}" for n in sorted(names)) if names else lines.append("- none")
+                      lines.append("")
+                  for name, p in sorted(packages.items()):
+                      if p["problems"]:
+                          lines += [f"<details><summary>{name.removesuffix('-nosarch')}</summary>", "", "```"]
+                          lines += p["problems"]
+                          lines += ["```", "", "</details>", ""]
+                  print("\n".join(lines))
+                  PY
 
             - name: Commit updates
               id: commit
@@ -186,7 +153,7 @@ jobs:
                   JOB_STATUS: ${{ job.status }}
                   UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
-                  WARNED: ${{ steps.update.outputs.warned }}
+                  WARNED: ${{ steps.update.outputs.warnings }}
                   PUSHED: ${{ steps.push.outputs.pushed }}
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
