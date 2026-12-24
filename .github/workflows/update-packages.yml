@@ -55,13 +55,9 @@ jobs:
               id: app
               uses: actions/create-github-app-token@v3
               with:
-                  # APP_ID holds the App's Client ID (the v3 input name).
                   client-id: ${{ vars.APP_ID }}
                   private-key: ${{ secrets.APP_PRIVATE_KEY }}
-                  # Fails here with a clear error if the App (or its
-                  # installation) does not actually grant these.
                   permission-contents: write
-                  permission-pull-requests: write
 
             - uses: actions/checkout@v7
               with:
@@ -70,13 +66,11 @@ jobs:
 
             - name: Prepare builder user
               run: |
-                  # The runner's workspace root is owned by the runner user while
-                  # steps run as root inside the container. git refuses that
-                  # mismatch ("not in a git directory"), so normalize it first.
+                  # The runner's workspace root is owned by the runner user while steps run as root inside the
+                  # container. git refuses that mismatch ("not in a git directory"), so normalize it first.
                   chown -R root:root "$GITHUB_WORKSPACE"
 
-                  # custom_pkg_tool.py refuses to update as root (makepkg and
-                  # updpkgsums do too), so the update loop runs as a normal user.
+                  # custom_pkg_tool.py refuses to update as root, so the update loop runs as a normal user.
                   # Only packages/ is handed over, so git stays usable as root.
                   useradd --create-home builder
                   chown -R builder:builder packages
@@ -220,11 +214,11 @@ jobs:
                   fi
 
                   if [ "$JOB_STATUS" != "success" ]; then
-                      title="❌ NosArch-Packages: the update workflow failed"
+                      title="❌ NosArch-Packages: Update Failed"
                   elif [ -n "$FAILED" ]; then
-                      title="⚠️ NosArch-Packages: update finished with held-back packages"
+                      title="⚠️ NosArch-Packages: Update Finished with held-back packages"
                   else
-                      title="✅ NosArch-Packages: update succeeded"
+                      title="✅ NosArch-Packages: Update Succeeded"
                   fi
 
                   lines=("$title")
@@ -236,8 +230,7 @@ jobs:
                           lines+=("- ${name%-nosarch}")
                       done
                   }
-                  # Only list updated packages once they are pushed: a failed
-                  # run means the updates did not land on the branch.
+                  # Only list updated packages once they are pushed.
                   if [ "$PUSHED" = "true" ]; then
                       section "Updated" "$UPDATED"
                   fi
