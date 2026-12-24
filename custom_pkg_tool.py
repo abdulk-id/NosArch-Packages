@@ -22,11 +22,15 @@ Options (update):
     --isolate        Revert any package that ends in errors, so one broken
                      package never holds back the rest.
 
-Environment (update):
+Environment:
     NOSARCH_VALIDATE_AFTER_UPDATE   When set to true, run `validate --build` on each package that was updated.
                                     Otherwise, if stdin is a TTY, prompt to validate updated packages after a successful
                                     update. Quiet mode and non-interactive runs do not prompt.
-    NOSARCH_ISOLATE                 When set to true, behaves like --isolate.
+    NOSARCH_ISOLATE                 When set to true, behaves like `update --isolate`.
+    NOSARCH_PARALLEL                Maximum concurrent package checks (default: CPU count).
+    NOSARCH_BUILD_PARALLEL          Maximum concurrent full builds (default: 2).
+    GITHUB_TOKEN                    Optional token for api.github.com upstream lookups,
+                                    avoiding the low unauthenticated rate limit.
 
 Exit codes:
     0   Everything is valid and at the latest version.
@@ -443,6 +447,11 @@ class _HttpSession:
 
             key: tuple[str, str, int] = (parsed.scheme, host, port)
             headers: dict[str, str] = {"User-Agent": USER_AGENT, "Connection": "keep-alive"}
+
+            token: str = os.environ.get("GITHUB_TOKEN", "").strip()
+            if token and host == "api.github.com":
+                headers["Authorization"] = f"Bearer {token}"
+
             response, body = self._get_once(key, path, headers)
 
             if 300 <= response.status < 400:
@@ -1210,11 +1219,15 @@ def _parallel_workers(count: int, heavy: bool = False) -> int:
     if count <= 1:
         return 1
 
-    limit: int = os.cpu_count() or 1
+    env: str = "NOSARCH_BUILD_PARALLEL" if heavy else "NOSARCH_PARALLEL"
+    default: int = 2 if heavy else (os.cpu_count() or 1)
 
-    # Full builds download large payloads; too much overlap thrashes disk and memory.
-    if heavy:
-        limit = min(limit, 2)
+    try:
+        limit: int = int(os.environ.get(env, str(default)))
+    except ValueError:
+        limit = default
+
+    limit = max(1, limit)
 
     return min(count, limit)
 
