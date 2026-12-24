@@ -1,22 +1,18 @@
 # Scheduled package updates, committed straight to the tracked branch.
 #
 # Every run:
-#   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update --isolate --json`
-#      bumps each package to its upstream version and validates the updated ones
-#      with a full build. Packages that end in errors are reverted automatically.
-#   2. The clean updates are committed and pushed; a Discord message summarizes
-#      the run either way.
+#   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update --isolate --json` bumps each package to its
+#      upstream version and validates the updated ones with a full build. Packages with errors are auto reverted.
+#   2. The clean updates are committed and pushed.
+#   3. A Discord message summarizes the run.
 #
 # Setup (once):
-#   - Repo settings > Actions > General > Workflow permissions:
-#     "Read and write permissions".
+#   - Repo settings > Actions > General > Workflow permissions: "Read and write permissions".
 #   - Secret DISCORD_WEBHOOK_URL for the run notifications.
 #
 # Notes:
-#   - The job runs in an Arch container because namcap (the build audit) is
-#     only packaged for Arch. The container setup is cheap (~20s).
-#   - custom_pkg_tool.py refuses to update as root, so the tool runs as an
-#     unprivileged user; only packages/ is handed to it.
+#   - The job runs in an Arch container because namcap (the build audit) is only packaged for Arch.
+#     The container setup is cheap (~20s).
 
 name: Update packages
 
@@ -45,8 +41,8 @@ jobs:
                   pacman -Sy --noconfirm archlinux-keyring
                   pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git python3 jq curl
 
-            # git must be on PATH before checkout: otherwise actions/checkout
-            # falls back to a source archive that has no .git directory.
+            # git must be on PATH before checkout, otherwise actions/checkout falls back to a source archive with no
+            # .git dir.
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
@@ -57,7 +53,7 @@ jobs:
                   # container. git refuses that mismatch ("not in a git directory"), so normalize it first.
                   chown -R root:root "$GITHUB_WORKSPACE"
 
-                  # custom_pkg_tool.py refuses to update as root, so the tool runs as a normal user.
+                  # custom_pkg_tool.py cannot update as root, so it runs as a normal user.
                   # Only packages/ is handed over, so git stays usable as root.
                   useradd --create-home builder
                   chown -R builder:builder packages
