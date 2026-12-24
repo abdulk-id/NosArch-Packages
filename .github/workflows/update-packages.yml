@@ -8,12 +8,8 @@
 #   3. A Discord message summarizes the run either way.
 #
 # Setup (once):
-#   - A GitHub App with repository permissions:
-#       Contents: read and write
-#     installed on this repository, plus:
-#       - Repository variable APP_ID: the App's Client ID
-#       - Secret APP_PRIVATE_KEY: a generated private key
-#     The App token commits as the App's bot user.
+#   - Repo settings > Actions > General > Workflow permissions:
+#     "Read and write permissions".
 #   - Secret DISCORD_WEBHOOK_URL for the run notifications.
 #
 # Notes:
@@ -30,7 +26,7 @@ on:
     workflow_dispatch:
 
 permissions:
-    contents: read
+    contents: write
 
 concurrency:
     group: update-packages
@@ -47,21 +43,12 @@ jobs:
             - name: Install tooling
               run: |
                   pacman -Sy --noconfirm archlinux-keyring
-                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git curl github-cli jq
+                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git jq
 
             # git must be on PATH before checkout: otherwise actions/checkout
             # falls back to a source archive that has no .git directory.
-            - name: Create GitHub App token
-              id: app
-              uses: actions/create-github-app-token@v3
+            - uses: actions/checkout@v4
               with:
-                  client-id: ${{ vars.APP_ID }}
-                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
-                  permission-contents: write
-
-            - uses: actions/checkout@v7
-              with:
-                  token: ${{ steps.app.outputs.token }}
                   fetch-depth: 0
 
             - name: Prepare builder user
@@ -158,14 +145,9 @@ jobs:
             - name: Commit updates
               id: commit
               shell: bash
-              env:
-                  APP_SLUG: ${{ steps.app.outputs.app-slug }}
-                  GH_TOKEN: ${{ steps.app.outputs.token }}
               run: |
-                  # Commit as the App's bot user, so the commits link to it.
-                  bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
-                  git config user.name "${APP_SLUG}[bot]"
-                  git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
                   git add -A
 
                   if git diff --cached --quiet; then
