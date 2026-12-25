@@ -159,8 +159,7 @@ def run_once(args: argparse.Namespace, token: str) -> tuple[dict[str, float], di
                 done = subprocess.run(
                     [
                         "docker", "exec", "-i", "-w", "/work", "-e", "GITHUB_TOKEN", "-e", "GITHUB_WORKSPACE=/work",
-                        "-e", "GITHUB_OUTPUT=/tmp/output", "-e", "GITHUB_STEP_SUMMARY=/tmp/summary", "-e",
-                        "GITHUB_ENV=/tmp/env",
+                        "-e", "GITHUB_OUTPUT=/tmp/output", "-e", "GITHUB_STEP_SUMMARY=/tmp/summary",
                         CONTAINER, "bash", "--noprofile", "--norc", "-eo", "pipefail", "-s",
                     ],
                     input=scripts[name], text=True, capture_output=True, check=False,

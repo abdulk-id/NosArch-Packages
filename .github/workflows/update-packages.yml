@@ -4,7 +4,7 @@
 #   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update --isolate --json` bumps each package to its
 #      upstream version and validates the updated ones with a full build. Packages with errors are auto reverted.
 #   2. The clean updates are committed and pushed.
-#   3. A Discord message summarizes the run, and says so if it took longer than TIME_BUDGET_SECONDS.
+#   3. A Discord message summarizes the run and the time it took.
 #
 # `mise bench` runs the setup and update steps locally, to time a change before it reaches this workflow.
 #
@@ -25,15 +25,11 @@ on:
 
 permissions:
     contents: write
+    actions: read # the run's start time, for the Discord message
 
 concurrency:
     group: update-packages
     cancel-in-progress: false
-
-env:
-    # For the steps from "Install tooling" to the notification. Container start and cleanup add about 15s, so this
-    # keeps the job under a minute. Time spent queued on GitHub is not counted.
-    TIME_BUDGET_SECONDS: 45
 
 jobs:
     update:
@@ -45,7 +41,6 @@ jobs:
         steps:
             - name: Install tooling
               run: |
-                  echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
                   pacman -Sy --noconfirm --needed archlinux-keyring
                   # meson is a build tool some PKGBUILDs need. Builds run with --nodeps, so it is listed here.
                   pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git python3 jq curl meson
@@ -159,6 +154,7 @@ jobs:
               shell: bash
               env:
                   WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   JOB_STATUS: ${{ job.status }}
                   UPDATED: ${{ steps.commit.outputs.packages }}
                   FAILED: ${{ steps.update.outputs.failed }}
@@ -180,11 +176,6 @@ jobs:
                   fi
 
                   lines=("$title")
-                  elapsed=$(( $(date +%s) - STARTED ))
-                  if [ "$elapsed" -gt "$TIME_BUDGET_SECONDS" ]; then
-                      echo "::warning::The run took ${elapsed}s, over the ${TIME_BUDGET_SECONDS}s budget."
-                      lines+=("" "⏱️ Took ${elapsed}s, over the ${TIME_BUDGET_SECONDS}s budget.")
-                  fi
                   section() {
                       local label=$1 names=$2 name
                       if [ -z "$names" ]; then return; fi
@@ -199,7 +190,19 @@ jobs:
                   fi
                   section "Held back" "$FAILED"
                   section "Warnings" "$WARNED"
-                  lines+=("" "Run: $RUN_URL")
+                  lines+=("")
+                  # Counted from when the run was triggered, like the duration GitHub shows. A failed lookup only
+                  # drops this line.
+                  if started=$(curl -fsS --max-time 10 -H "Authorization: Bearer $GITHUB_TOKEN" \
+                      "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | jq -er .run_started_at); then
+                      elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+                      if [ "$elapsed" -ge 60 ]; then
+                          lines+=("Time taken: $(( elapsed / 60 ))m $(( elapsed % 60 ))s")
+                      else
+                          lines+=("Time taken: ${elapsed}s")
+                      fi
+                  fi
+                  lines+=("Run: $RUN_URL")
 
                   content=$(printf '%s\n' "${lines[@]}")
                   jq -n --arg content "$content" '{content: $content}' \
