@@ -6,6 +6,10 @@ run = "python3 custom_pkg_tool.py validate"
 description = "Build and validate all custom packages (checks `depends`)"
 run = "python3 custom_pkg_tool.py validate --build"
 
+[tasks.bench]
+description = "Time the package update workflow locally (needs docker)"
+run = "python3 bench_ci.py"
+
 [tasks.ref]
 description = "Refresh custom packages"
 run = "python3 custom_pkg_tool.py refresh"

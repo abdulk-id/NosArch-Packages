@@ -160,6 +160,8 @@ class Result:
     upstream_version: str | None = None
     problems: list[str] = dataclasses.field(default_factory=list)
     warnings: list[str] = dataclasses.field(default_factory=list)
+    # How long `update` spent on each phase ("checksums", "build"), for finding what makes a run slow.
+    seconds: dict[str, float] = dataclasses.field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serializable view of this result."""
@@ -174,6 +176,8 @@ class Result:
             data["current_version"] = self.current_version
         if self.upstream_version is not None:
             data["upstream_version"] = self.upstream_version
+        if self.seconds:
+            data["seconds"] = dict(self.seconds)
         return data
 
     @property
@@ -1141,8 +1145,10 @@ def update_package(
     original: str = pkgbuild.read_text()
     known_entries: set[str] = set(os.listdir(directory))
 
+    seconds: dict[str, float] = {}
+
     def finish(outcome: str, problems: list[str] | None = None, warnings: list[str] | None = None) -> Result:
-        return Result(name=name, outcome=outcome, problems=problems or [], warnings=warnings or [])
+        return Result(name=name, outcome=outcome, problems=problems or [], warnings=warnings or [], seconds=seconds)
 
     try:
         upstream: Upstream | None = read_upstream(directory)
@@ -1235,6 +1241,7 @@ def update_package(
         # so a failed candidate cannot leave a same-named file behind for the next one.
         shutil.rmtree(srcdest, ignore_errors=True)
         srcdest.mkdir(parents=True)
+        started: float = time.monotonic()
 
         sums: subprocess.CompletedProcess[str] = subprocess.run(
             ["updpkgsums"],
@@ -1246,6 +1253,7 @@ def update_package(
         )
 
         remove_leftovers(directory, known_entries)
+        seconds["checksums"] = round(time.monotonic() - started, 1)
 
         if sums.returncode != 0:
             tail: str = "\n".join(sums.stderr.strip().splitlines()[-5:])
@@ -1587,9 +1595,14 @@ def cmd_update(args: argparse.Namespace) -> int:
     ):
 
         def validate_updated(directory: Path) -> Result:
-            return validate_package(
+            started: float = time.monotonic()
+            result = validate_package(
                 directory, build=True, have_namcap=have_namcap, quiet=True, srcdest=Path(downloads, directory.name)
             )
+            result.seconds["build"] = round(time.monotonic() - started, 1)
+            # Free the disk for the builds still to come.
+            shutil.rmtree(Path(downloads, directory.name), ignore_errors=True)
+            return result
 
         def run_update(directory: Path) -> tuple[Path, Result]:
             inner_quiet: bool = quiet or len(directories) > 1
@@ -1656,6 +1669,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             package: Result = results[result.name]
             package.problems.extend(result.problems)
             package.warnings.extend(result.warnings)
+            package.seconds.update(result.seconds)
 
             if result.has_errors:
                 grouped["updated"].remove(result.name)

@@ -41,3 +41,17 @@ Exit codes are:
 - `2` for warnings that would still build.
 
 Dependencies: `base-devel` and `pacman-contrib`.
+
+## Workflow timing
+
+The update workflow should finish within a minute. `bench_ci.py` runs its setup and update steps in a local
+container and estimates the time on GitHub. It needs docker and a logged-in `gh`, and fails when over budget or when
+a package does not build in the CI environment.
+
+```sh
+mise bench                                  # worst case: every package has a new release
+mise bench -- --outdated zeron-nosarch      # one package, e.g. after adding or changing it
+mise bench -- --outdated none               # the packages as they are now
+```
+
+Downloads are cached in `~/.cache/nosarch-bench` (about 5 GB after a worst-case run; safe to delete).

@@ -35,6 +35,9 @@ Before creating the package, verify that the package doesn't already exist in Ar
    `text`, and `regex` only as a last resort (fragile).
 5. **Validate**: run `python3 custom_pkg_tool.py validate --package <pkgname>`. Offer `--build` too so namcap
    audits `depends` (slower). Also check what the package would install: `pacman --query --list --file *.pkg.tar.zst`.
+6. **Check it in CI's environment and time it**: run `python3 bench_ci.py --outdated <pkgname>`. It builds the package
+   in the container the update workflow uses, where only the listed build tools exist. Report a build or namcap
+   failure, or a total over the time budget, instead of leaving it for the scheduled run to find.
 
 ## Response style
 

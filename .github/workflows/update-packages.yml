@@ -4,7 +4,9 @@
 #   1. `NOSARCH_VALIDATE_AFTER_UPDATE=1 python3 custom_pkg_tool.py update --isolate --json` bumps each package to its
 #      upstream version and validates the updated ones with a full build. Packages with errors are auto reverted.
 #   2. The clean updates are committed and pushed.
-#   3. A Discord message summarizes the run.
+#   3. A Discord message summarizes the run, and says so if it took longer than TIME_BUDGET_SECONDS.
+#
+# `mise bench` runs the setup and update steps locally, to time a change before it reaches this workflow.
 #
 # Setup (once):
 #   - Repo settings > Actions > General > Workflow permissions: "Read and write permissions".
@@ -28,6 +30,11 @@ concurrency:
     group: update-packages
     cancel-in-progress: false
 
+env:
+    # For the steps from "Install tooling" to the notification. Queueing, container start and cleanup add about
+    # 15s, which keeps the whole run under a minute.
+    TIME_BUDGET_SECONDS: 45
+
 jobs:
     update:
         runs-on: ubuntu-latest
@@ -38,14 +45,14 @@ jobs:
         steps:
             - name: Install tooling
               run: |
-                  pacman -Sy --noconfirm archlinux-keyring
-                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git python3 jq curl
+                  echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+                  pacman -Sy --noconfirm --needed archlinux-keyring
+                  # meson is a build tool some PKGBUILDs need. Builds run with --nodeps, so it is listed here.
+                  pacman -Syu --noconfirm --needed base-devel pacman-contrib namcap git python3 jq curl meson
 
             # git must be on PATH before checkout, otherwise actions/checkout falls back to a source archive with no
             # .git dir.
-            - uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
+            - uses: actions/checkout@v7
 
             - name: Prepare builder user
               run: |
@@ -65,8 +72,12 @@ jobs:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   runuser -u builder -m -- env HOME=/home/builder GITHUB_TOKEN="$GITHUB_TOKEN" \
-                      NOSARCH_VALIDATE_AFTER_UPDATE=1 \
+                      NOSARCH_VALIDATE_AFTER_UPDATE=1 NOSARCH_BUILD_PARALLEL=4 \
                       python3 custom_pkg_tool.py update --isolate --json > /tmp/update.json || true
+
+                  # Where the time went, in the log, to compare with `mise bench`.
+                  jq -c '.packages // {} | to_entries[] | select(.value.seconds) | {(.key): .value.seconds}' \
+                      /tmp/update.json
 
                   python3 - <<'PY' >> "$GITHUB_OUTPUT"
                   import json, pathlib
@@ -169,6 +180,11 @@ jobs:
                   fi
 
                   lines=("$title")
+                  elapsed=$(( $(date +%s) - STARTED ))
+                  if [ "$elapsed" -gt "$TIME_BUDGET_SECONDS" ]; then
+                      echo "::warning::The run took ${elapsed}s, over the ${TIME_BUDGET_SECONDS}s budget."
+                      lines+=("" "⏱️ Took ${elapsed}s, over the ${TIME_BUDGET_SECONDS}s budget.")
+                  fi
                   section() {
                       local label=$1 names=$2 name
                       if [ -z "$names" ]; then return; fi
