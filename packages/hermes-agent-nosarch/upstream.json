@@ -1,5 +1,0 @@
-{
-    "$schema": "../../upstream.schema.json",
-    "kind": "github",
-    "repo": "NousResearch/hermes-agent"
-}
