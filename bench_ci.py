@@ -17,7 +17,7 @@ and 449s here. Single runs on GitHub vary by about 20s either way, so read estim
 To recalibrate, on other hardware or if estimates drift from real runs: run with `--slowdown 1`, then divide the
 "Update packages" time printed here by the same step's duration on GitHub.
 
-Exits 1 when the estimated run is over `--budget` seconds or a package fails.
+Exits 1 when the estimated job is over `--budget` seconds or a package fails.
 
 Needs: docker, and GITHUB_TOKEN or a logged-in `gh`.
 """
@@ -39,9 +39,9 @@ IMAGE: str = "archlinux/archlinux:latest"
 CACHE: Path = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nosarch-bench"
 CONTAINER: str = f"nosarch-bench-{os.getpid()}"
 STEPS: tuple[str, ...] = ("Install tooling", "Prepare builder user", "Update packages")
-# Queueing, container start, checkout, commit, push, notification and cleanup, which are not run here.
-# Measured on run 51719547468: 58s in total, of which the steps above took 32s.
-OVERHEAD_SECONDS: int = 26
+# Container start, checkout, commit, push, notification and cleanup, which are not run here. Measured on run
+# 51733307081. Time queued on GitHub (about 10s) is left out: nothing in this repository changes it.
+OVERHEAD_SECONDS: int = 17
 DEFAULT_SLOWDOWN: float = 3.3
 
 # Stands in for curl as makepkg's download agent.
@@ -205,7 +205,7 @@ def main() -> int:
         "--slowdown", type=float, default=DEFAULT_SLOWDOWN,
         help=f"how much slower this machine is than a runner (default: {DEFAULT_SLOWDOWN})",
     )
-    parser.add_argument("--budget", type=float, default=60, help="seconds the whole run may take (default: 60)")
+    parser.add_argument("--budget", type=float, default=60, help="seconds the job may take (default: 60)")
     parser.add_argument("--ref", help="benchmark the packages as of this git revision")
     args = parser.parse_args()
 

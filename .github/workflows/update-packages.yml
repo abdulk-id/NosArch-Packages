@@ -31,8 +31,8 @@ concurrency:
     cancel-in-progress: false
 
 env:
-    # For the steps from "Install tooling" to the notification. Queueing, container start and cleanup add about
-    # 15s, which keeps the whole run under a minute.
+    # For the steps from "Install tooling" to the notification. Container start and cleanup add about 15s, so this
+    # keeps the job under a minute. Time spent queued on GitHub is not counted.
     TIME_BUDGET_SECONDS: 45
 
 jobs:

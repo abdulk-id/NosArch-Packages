@@ -44,7 +44,7 @@ Dependencies: `base-devel` and `pacman-contrib`.
 
 ## Workflow timing
 
-The update workflow should finish within a minute. `bench_ci.py` runs its setup and update steps in a local
+On a normal day the update workflow's job should finish within a minute, not counting time queued on GitHub. `bench_ci.py` runs its setup and update steps in a local
 container and estimates the time on GitHub. It needs docker and a logged-in `gh`, and fails when over budget or when
 a package does not build in the CI environment.
 
