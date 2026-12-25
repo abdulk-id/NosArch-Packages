@@ -58,16 +58,6 @@ jobs:
                   useradd --create-home builder
                   chown -R builder:builder packages
 
-                  # The GitHub API gives 60 unauthenticated requests/hour per IP,
-                  # which shared runner IPs exhaust. Pass GITHUB_TOKEN to the tool
-                  # for authenticated upstream lookups (1000+/hour).
-                  # Written directly (not via git credential store) so the
-                  # runner's log masking does not corrupt the line with ***.
-                  umask 077
-                  printf 'https://x-access-token:%s@github.com\n' "$GITHUB_TOKEN" > /home/builder/.git-credentials
-                  chown builder:builder /home/builder/.git-credentials
-                  runuser -u builder -m -- env HOME=/home/builder git config --global credential.helper 'store --file=/home/builder/.git-credentials'
-
             - name: Update packages
               id: update
               shell: bash

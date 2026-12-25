@@ -27,10 +27,11 @@ Environment:
                                     Otherwise, if stdin is a TTY, prompt to validate updated packages after a successful
                                     update. Quiet mode and non-interactive runs do not prompt.
     NOSARCH_ISOLATE                 When set to true, behaves like `update --isolate`.
-    NOSARCH_PARALLEL                Maximum concurrent package checks (default: CPU count).
+    NOSARCH_PARALLEL                Maximum concurrent package checks (default: CPU count, at least 8).
     NOSARCH_BUILD_PARALLEL          Maximum concurrent full builds (default: 2).
-    GITHUB_TOKEN                    Optional token for api.github.com upstream lookups,
-                                    avoiding the low unauthenticated rate limit.
+    GITHUB_TOKEN                    Optional token for api.github.com upstream lookups. With it, every `github`
+                                    upstream is resolved in one GraphQL request. Without it, each is looked up
+                                    separately, under the low unauthenticated rate limit.
 
 Exit codes:
     0   Everything is valid and at the latest version.
@@ -60,8 +61,9 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.request
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Iterator, TypeVar
@@ -77,6 +79,7 @@ NAMCAP_RULE_PATTERN: re.Pattern[str] = re.compile(r"^(\S+)\s+: ", re.MULTILINE)
 # Upstream metadata lives next to the PKGBUILD, one file per package.
 UPSTREAM_FILE: str = "upstream.json"
 UPSTREAM_KINDS: tuple[str, ...] = ("github", "json", "text", "regex")
+GITHUB_GRAPHQL_URL: str = "https://api.github.com/graphql"
 
 _NAMCAP_ALL_RULES: set[str] | None = None
 _NAMCAP_ACTIVE_RULES: list[str] | None = None
@@ -144,6 +147,7 @@ class Upstream:
     kind: str
     url: str
     selector: str | None = None
+    repo: str | None = None
 
 
 @dataclasses.dataclass(slots=True)
@@ -342,7 +346,7 @@ def read_upstream(package_dir: Path) -> Upstream | None:
         if len(parts) != 2 or not all(parts):
             raise ValueError("'github' needs a 'repo' of the form '<owner>/<name>'")
 
-        return Upstream(kind=kind, url=f"https://api.github.com/repos/{repo}/releases/latest")
+        return Upstream(kind=kind, url=f"https://api.github.com/repos/{repo}/releases/latest", repo=repo)
 
     url: Any = data.get("url")
 
@@ -493,6 +497,67 @@ def _http_session() -> _HttpSession:
 def fetch(url: str) -> str:
     """GETs a URL and returns the body as text."""
     return _http_session().get(url)
+
+
+def fetch_github_tags(directories: list[Path]) -> dict[str, str]:
+    """
+    The latest release tag of every `github` upstream among `directories`, in one GraphQL request.
+
+    This is only a shortcut. A repository missing from the result (no token, request failed, no release) is looked
+    up on its own through the REST API, which also produces the error message for it.
+    """
+    token: str = os.environ.get("GITHUB_TOKEN", "").strip()
+
+    if not token:
+        return {}
+
+    repos: list[str] = []
+
+    for directory in directories:
+        try:
+            upstream: Upstream | None = read_upstream(directory)
+        except ValueError:
+            continue  # reported by the package's own check
+
+        if upstream is not None and upstream.repo is not None:
+            repos.append(upstream.repo)
+
+    if not repos:
+        return {}
+
+    declarations: list[str] = []
+    selections: list[str] = []
+    variables: dict[str, str] = {}
+
+    for index, repo in enumerate(repos):
+        variables[f"owner{index}"], variables[f"name{index}"] = repo.split("/")
+        declarations.append(f"$owner{index}: String!, $name{index}: String!")
+        selections.append(
+            f"repo{index}: repository(owner: $owner{index}, name: $name{index}) {{ latestRelease {{ tagName }} }}"
+        )
+
+    query: str = f"query({', '.join(declarations)}) {{ {' '.join(selections)} }}"
+    request = urllib.request.Request(
+        GITHUB_GRAPHQL_URL,
+        data=json.dumps({"query": query, "variables": variables}).encode(),
+        headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            data: Any = json.load(response).get("data") or {}
+    except NETWORK_ERRORS + (ValueError,):
+        return {}
+
+    tags: dict[str, str] = {}
+
+    for index, repo in enumerate(repos):
+        release: Any = (data.get(f"repo{index}") or {}).get("latestRelease")
+
+        if release:
+            tags[repo] = release["tagName"]
+
+    return tags
 
 
 def upstream_version(upstream: Upstream, body: str | None = None) -> str:
@@ -657,12 +722,14 @@ def run_namcap(target: Path) -> list[str]:
     return findings
 
 
-def build_and_audit(package_dir: Path, quiet: bool = False) -> list[str]:
+def build_and_audit(package_dir: Path, quiet: bool = False, srcdest: Path | None = None) -> list[str]:
     """
     Builds the package into a scratch directory and runs namcap on the result.
 
     This is the only way to get namcap's `depends` analysis, which is what
     catches a PKGBUILD that under- or over-declares its dependencies.
+
+    `srcdest` holds sources that are already downloaded, so they are not fetched a second time.
     """
     if not quiet:
         print("[VALIDATE] building (this can take a while)...", flush=True)
@@ -684,7 +751,9 @@ def build_and_audit(package_dir: Path, quiet: bool = False) -> list[str]:
             env={
                 # Point temp-creating tools at /var/tmp as well, so heavy temps never land on the tmpfs.
                 "PKGDEST": scratch,
-                "SRCDEST": scratch,
+                "SRCDEST": str(srcdest) if srcdest else scratch,
+                # The package is only audited and then thrown away, so compressing it is wasted time.
+                "PKGEXT": ".pkg.tar",
                 "BUILDDIR": scratch,
                 "TMPDIR": "/var/tmp",
                 "PATH": "/usr/bin",
@@ -697,7 +766,7 @@ def build_and_audit(package_dir: Path, quiet: bool = False) -> list[str]:
             tail: str = "\n".join(completed.stderr.strip().splitlines()[-5:])
             return [f"build failed:\n{tail}"]
 
-        built: list[Path] = sorted(Path(scratch).glob("*.pkg.tar.*"))
+        built: list[Path] = sorted(Path(scratch).glob("*.pkg.tar*"))
 
         if not built:
             return ["build produced no package file"]
@@ -710,7 +779,9 @@ def build_and_audit(package_dir: Path, quiet: bool = False) -> list[str]:
         return findings
 
 
-def validate_package(package_dir: Path, build: bool, have_namcap: bool, quiet: bool = False) -> Result:
+def validate_package(
+    package_dir: Path, build: bool, have_namcap: bool, quiet: bool = False, srcdest: Path | None = None
+) -> Result:
     """Runs every enabled correctness check against one package directory."""
     result: Result = Result(name=package_dir.name)
 
@@ -740,12 +811,12 @@ def validate_package(package_dir: Path, build: bool, have_namcap: bool, quiet: b
         result.problems.extend(run_namcap(package_dir / "PKGBUILD"))
 
         if build:
-            result.problems.extend(build_and_audit(package_dir, quiet=quiet))
+            result.problems.extend(build_and_audit(package_dir, quiet=quiet, srcdest=srcdest))
 
     return result
 
 
-def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
+def refresh_package(package_dir: Path, quiet: bool = False, github_tags: dict[str, str] | None = None) -> Result:
     """Compares one package's `pkgver` against its declared upstream."""
     result: Result = Result(name=package_dir.name)
 
@@ -778,8 +849,10 @@ def refresh_package(package_dir: Path, quiet: bool = False) -> Result:
     if not quiet:
         print("[REFRESH] checking upstream version...", flush=True)
 
+    tag: str | None = (github_tags or {}).get(upstream.repo or "")
+
     try:
-        result.upstream_version = upstream_version(upstream)
+        result.upstream_version = tag.lstrip("v") if tag else upstream_version(upstream)
     except NETWORK_ERRORS as error:
         result.warnings.append(f"upstream lookup failed: {error}")
     except (ValueError, json.JSONDecodeError) as error:
@@ -1035,17 +1108,23 @@ def _merge_checksums(before: str, after: str) -> str:
     return block.sub(swap, before)
 
 
-def revert_package(directory: Path, original: str, known_entries: set[str]) -> None:
-    """Restores a package directory to its pre-update state, without git."""
-    (directory / "PKGBUILD").write_text(original)
-
+def remove_leftovers(directory: Path, known_entries: set[str]) -> None:
+    """Deletes files that appeared in a package directory during an update."""
     for entry in set(os.listdir(directory)) - known_entries - {"PKGBUILD"}:
         leftover: Path = directory / entry
         if leftover.is_file():
             leftover.unlink()
 
 
-def update_package(directory: Path, dry_run: bool, quiet: bool) -> Result:
+def revert_package(directory: Path, original: str, known_entries: set[str]) -> None:
+    """Restores a package directory to its pre-update state, without git."""
+    (directory / "PKGBUILD").write_text(original)
+    remove_leftovers(directory, known_entries)
+
+
+def update_package(
+    directory: Path, dry_run: bool, quiet: bool, srcdest: Path, github_tags: dict[str, str]
+) -> Result:
     """
     Outcome: "current" | "updated" | "skipped" | "needs-manual" | "failed".
     Prints its own progress and notes. The caller prints the end summary.
@@ -1077,10 +1156,14 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> Result:
         return finish("skipped")
 
     upstream_body: str | None = None
+    tag: str | None = github_tags.get(upstream.repo or "")
 
     try:
-        upstream_body = fetch(upstream.url)
-        upstream_ver: str = upstream_version_from_body(upstream, upstream_body)
+        if tag:
+            upstream_ver: str = tag.lstrip("v")
+        else:
+            upstream_body = fetch(upstream.url)
+            upstream_ver = upstream_version_from_body(upstream, upstream_body)
     except NETWORK_ERRORS as error:
         message = f"upstream lookup failed: {error}"
         say(message, always=True)
@@ -1148,12 +1231,21 @@ def update_package(directory: Path, dry_run: bool, quiet: bool) -> Result:
                     last_error = f"PKGBUILD does not parse after syncing variables: {error}"
                     continue
 
+        # Sources land outside the package directory, where the validation build picks them up again. Start empty,
+        # so a failed candidate cannot leave a same-named file behind for the next one.
+        shutil.rmtree(srcdest, ignore_errors=True)
+        srcdest.mkdir(parents=True)
+
         sums: subprocess.CompletedProcess[str] = subprocess.run(
-            ["updpkgsums"], cwd=directory, capture_output=True, text=True, check=False
+            ["updpkgsums"],
+            cwd=directory,
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "SRCDEST": str(srcdest)},
         )
 
-        # updpkgsums downloads sources into the package directory; they are cache, not files.
-        revert_package(directory, text, known_entries)
+        remove_leftovers(directory, known_entries)
 
         if sums.returncode != 0:
             tail: str = "\n".join(sums.stderr.strip().splitlines()[-5:])
@@ -1220,7 +1312,8 @@ def _parallel_workers(count: int, heavy: bool = False) -> int:
         return 1
 
     env: str = "NOSARCH_BUILD_PARALLEL" if heavy else "NOSARCH_PARALLEL"
-    default: int = 2 if heavy else (os.cpu_count() or 1)
+    # Light work mostly waits on the network, so it can outnumber the cores.
+    default: int = 2 if heavy else max(8, os.cpu_count() or 1)
 
     try:
         limit: int = int(os.environ.get(env, str(default)))
@@ -1387,7 +1480,7 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         return EXIT_OK
 
     inner_quiet: bool = args.quiet or len(directories) > 1
-    worker = partial(refresh_package, quiet=inner_quiet or args.json)
+    worker = partial(refresh_package, quiet=inner_quiet or args.json, github_tags=fetch_github_tags(directories))
     results: list[Result] = map_package_dirs(directories, worker, "REFRESH", args.quiet or args.json)
 
     if args.json:
@@ -1476,50 +1569,77 @@ def cmd_update(args: argparse.Namespace) -> int:
         "failed": [],
     }
     results: dict[str, Result] = {}
-    updated_directories: list[Path] = []
     originals: dict[str, tuple[str, set[str]]] = {
         directory.name: ((directory / "PKGBUILD").read_text(), set(os.listdir(directory)))
         for directory in directories
     }
 
-    def run_update(directory: Path) -> tuple[Path, Result]:
-        inner_quiet: bool = quiet or len(directories) > 1
-        result = update_package(directory, args.dry_run, inner_quiet)
+    github_tags: dict[str, str] = fetch_github_tags(directories)
+    have_namcap: bool = shutil.which("namcap") is not None
+    # When validation is already asked for, each build starts as soon as its package is updated, instead of after
+    # the slowest download. The interactive prompt has to wait for the whole list.
+    validate_as_updated: bool = not args.dry_run and _env_truthy("NOSARCH_VALIDATE_AFTER_UPDATE")
+    builds: dict[str, Future[Result]] = {}
 
-        if isolate and not args.dry_run and result.has_errors:
-            original, entries = originals[directory.name]
-            revert_package(directory, original, entries)
+    with (
+        tempfile.TemporaryDirectory(prefix="nosarch-pkg-tool-dl-", dir=SCRATCH_DIR) as downloads,
+        ThreadPoolExecutor(max_workers=_parallel_workers(len(directories), heavy=True)) as builders,
+    ):
 
-        return directory, result
+        def validate_updated(directory: Path) -> Result:
+            return validate_package(
+                directory, build=True, have_namcap=have_namcap, quiet=True, srcdest=Path(downloads, directory.name)
+            )
 
-    if not quiet and len(directories) > 1:
-        print(
-            f"[UPDATE] Checking {len(directories)} package(s) ({_parallel_workers(len(directories))} at a time)...",
-            flush=True,
-        )
+        def run_update(directory: Path) -> tuple[Path, Result]:
+            inner_quiet: bool = quiet or len(directories) > 1
+            result = update_package(
+                directory, args.dry_run, inner_quiet, Path(downloads, directory.name), github_tags
+            )
 
-    if len(directories) <= 1:
+            if isolate and not args.dry_run and result.has_errors:
+                original, entries = originals[directory.name]
+                revert_package(directory, original, entries)
+            elif validate_as_updated and result.outcome == "updated":
+                builds[directory.name] = builders.submit(validate_updated, directory)
+
+            return directory, result
+
         update_results: list[tuple[Path, Result]] = []
 
-        for index, directory in enumerate(directories, start=1):
+        if len(directories) <= 1:
+            for index, directory in enumerate(directories, start=1):
+                if not quiet:
+                    print(f"[UPDATE] Checking {directory.name} ({index}/{len(directories)})...", flush=True)
+                update_results.append(run_update(directory))
+        else:
             if not quiet:
-                print(f"[UPDATE] Checking {directory.name} ({index}/{len(directories)})...", flush=True)
-            update_results.append(run_update(directory))
+                print(
+                    f"[UPDATE] Checking {len(directories)} package(s) "
+                    f"({_parallel_workers(len(directories))} at a time)...",
+                    flush=True,
+                )
+            with ThreadPoolExecutor(max_workers=_parallel_workers(len(directories))) as pool:
+                update_results = list(pool.map(run_update, directories))
 
-    else:
-        with ThreadPoolExecutor(max_workers=_parallel_workers(len(directories))) as pool:
-            update_results = list(pool.map(run_update, directories))
+        for directory, result in update_results:
+            assert result.outcome is not None
+            grouped[result.outcome].append(directory.name)
+            results[directory.name] = result
 
-    for directory, result in update_results:
-        assert result.outcome is not None
-        grouped[result.outcome].append(directory.name)
-        results[directory.name] = result
+        if not args.json:
+            _print_update_summary(grouped, len(directories), args.dry_run, quiet)
 
-        if result.outcome == "updated" and not args.dry_run:
-            updated_directories.append(directory)
+        # Ask (if asked interactively) and build while the downloads still exist.
+        updated: list[Path] = [directory for directory, result in update_results if result.outcome == "updated"]
 
-    if not args.json:
-        _print_update_summary(grouped, len(directories), args.dry_run, quiet)
+        if not validate_as_updated and _should_validate_after_update(updated, args.dry_run, quiet):
+            builds = {directory.name: builders.submit(validate_updated, directory) for directory in updated}
+
+        if builds and not quiet:
+            print(f"\n[VALIDATE] Waiting for {len(builds)} build(s)...", flush=True)
+
+        validation: list[Result] = [builds[path.name].result() for path in updated if path.name in builds]
 
     update_exit: int = EXIT_OK
 
@@ -1528,13 +1648,7 @@ def cmd_update(args: argparse.Namespace) -> int:
     elif grouped["needs-manual"]:
         update_exit = EXIT_WARNING
 
-    if _should_validate_after_update(updated_directories, args.dry_run, quiet):
-        if not quiet:
-            print()
-        have_namcap: bool = shutil.which("namcap") is not None
-        worker = partial(validate_package, build=True, have_namcap=have_namcap, quiet=True)
-        validation: list[Result] = map_package_dirs(updated_directories, worker, "VALIDATE", quiet, heavy=True)
-
+    if validation:
         if not quiet:
             report_validate(validation, quiet)
 
@@ -1548,7 +1662,7 @@ def cmd_update(args: argparse.Namespace) -> int:
                 grouped["failed"].append(result.name)
                 update_exit = EXIT_ERROR
                 if isolate and not args.dry_run:
-                    directory = next(d for d in updated_directories if d.name == result.name)
+                    directory = next(d for d in updated if d.name == result.name)
                     original, entries = originals[directory.name]
                     revert_package(directory, original, entries)
                     package.problems.append("reverted after validation failed")
