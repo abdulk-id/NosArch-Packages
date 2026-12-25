@@ -9,7 +9,7 @@ url="https://github.com/github/app"
 license=('LicenseRef-GitHub-Copilot-App')
 
 arch=('x86_64')
-depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'hicolor-icon-theme' 'libpulse' 'alsa-lib' 'openssl-3')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator' 'glib2' 'dbus' 'hicolor-icon-theme' 'libpulse' 'alsa-lib' 'openssl-3')
 options=('!strip' '!debug')
 provides=('github-copilot-app')
 conflicts=('github-copilot-app' 'github-copilot-app-bin' 'github-copilot-app-appimage' 'github-copilot-bin')

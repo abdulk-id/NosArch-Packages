@@ -9,7 +9,7 @@ url="https://github.com/imputnet/helium-linux"
 license=('GPL-3.0-only AND BSD-3-Clause')
 
 arch=('x86_64' 'aarch64')
-depends=('alsa-lib' 'dbus' 'gtk3' 'hicolor-icon-theme' 'libcups' 'libpulse' 'libva'
+depends=('alsa-lib' 'dbus' 'gtk3' 'glib2' 'hicolor-icon-theme' 'libcups' 'libpulse' 'libva'
          'libxss' 'nss' 'ttf-liberation' 'udev' 'xdg-utils')
 optdepends=('pipewire: WebRTC desktop sharing under Wayland'
             'kdialog: support for native dialogs in Plasma'
