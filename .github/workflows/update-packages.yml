@@ -20,7 +20,8 @@ name: Update packages
 
 on:
     schedule:
-        - cron: "17 4 * * *"
+        - cron: "20 1 * * *"
+          timezone: "Asia/Karachi"
     workflow_dispatch:
 
 permissions:
