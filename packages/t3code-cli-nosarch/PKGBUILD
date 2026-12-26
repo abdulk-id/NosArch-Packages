@@ -3,7 +3,7 @@
 
 pkgname=t3code-cli-nosarch
 pkgdesc="Run the T3 Code server and web client"
-pkgver=0.1.17
+pkgver=0.1.18
 pkgrel=1
 url="https://t3.codes"
 license=('MIT')
@@ -22,7 +22,7 @@ source=(
     "60-t3code-cli-nosarch-service-remove.hook"
     "t3code-server.desktop"
 )
-sha256sums=('bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e'
+sha256sums=('f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2'
             '935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43'
             'a3921bf3eaa3b2c1aef53c10c1cef3e36371cf202e5acd1d91f00191cc937a32'
             'a3f7381997cd13301675556995f2f00d36bd47fe17bd76b267c43950ad062331'
@@ -35,7 +35,7 @@ package() {
     # Keep the tree intact: t3 resolves client/, node_modules/ and resource-monitor/ as siblings of its own realpath
     # (the installer's symlink layout relies on this).
     install -d "$pkgdir/opt/$pkgname"
-    cp -a --no-preserve=ownership "$srcdir/t3-$pkgver-linux-x64/." "$pkgdir/opt/$pkgname/"
+    cp -a --no-preserve=ownership "$srcdir/t3-linux-x64/." "$pkgdir/opt/$pkgname/"
 
     # Windows-only winpty build scripts (shell/python) pull bash and python into namcap's depends analysis. node-pty
     # never touches them at runtime on Linux.
@@ -55,12 +55,12 @@ package() {
 
     install -Dm644 "$srcdir/t3code-server.desktop" "$pkgdir/usr/share/applications/t3code-server.desktop"
 
-    install -Dm644 "$srcdir/t3-$pkgver-linux-x64/client/favicon-16x16.png" \
+    install -Dm644 "$srcdir/t3-linux-x64/client/favicon-16x16.png" \
         "$pkgdir/usr/share/icons/hicolor/16x16/apps/t3code-server.png"
-    install -Dm644 "$srcdir/t3-$pkgver-linux-x64/client/favicon-32x32.png" \
+    install -Dm644 "$srcdir/t3-linux-x64/client/favicon-32x32.png" \
         "$pkgdir/usr/share/icons/hicolor/32x32/apps/t3code-server.png"
     # The CLI ships 16/32 favicons plus a 180x180 apple-touch-icon, which has no hicolor size dir.
-    install -Dm644 "$srcdir/t3-$pkgver-linux-x64/client/apple-touch-icon.png" \
+    install -Dm644 "$srcdir/t3-linux-x64/client/apple-touch-icon.png" \
         "$pkgdir/usr/share/pixmaps/t3code-server.png"
 
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
