@@ -1,0 +1,55 @@
+# Maintainer: NosArch
+#
+
+pkgname=ardia-nosarch
+pkgdesc="Free, open-source Chromium browser with Arc's sidebar, Dia's polish, and CLI for agents"
+pkgver=0.2.53
+pkgrel=1
+url="https://ardia.dev"
+license=('GPL-3.0-only AND Apache-2.0')
+
+arch=('x86_64' 'aarch64')
+depends=('alsa-lib' 'at-spi2-core' 'bash' 'cairo' 'curl' 'dbus' 'expat' 'fontconfig' 'freetype2'
+         'gcc-libs' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libcups' 'libgcc' 'libglvnd'
+         'libsecret' 'libx11' 'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes'
+         'libxkbcommon' 'libxkbcommon-x11' 'libxrandr' 'mesa' 'nspr' 'nss' 'openssl' 'pango'
+         'qt5-base' 'qt6-base' 'systemd-libs' 'ttf-liberation' 'udev' 'util-linux'
+         'vulkan-icd-loader' 'wayland' 'xdg-utils')
+optdepends=('apparmor: allow Chromium user namespaces under an AppArmor-restricted kernel'
+            'polkit: polkit agent for the bundled update helper')
+options=('!strip' '!debug')
+provides=('ardia')
+conflicts=('ardia' 'ardia-bin' 'ardia-nightly-bin' 'unofficial-ardia-bin')
+source_x86_64=(
+    "$pkgname-$pkgver-x86_64.deb::https://github.com/ardia-browser/ardia/releases/download/v$pkgver/Ardia-$pkgver-linux-x64.deb"
+)
+source_aarch64=(
+    "$pkgname-$pkgver-aarch64.deb::https://github.com/ardia-browser/ardia/releases/download/v$pkgver/Ardia-$pkgver-linux-arm64.deb"
+)
+sha256sums_x86_64=(
+    'f7e854922571c8c557d34307f538ca1291ab7a5bc8f5e790ddf4932b0c1b2afc'
+)
+sha256sums_aarch64=(
+    '19500ac739f96d5d3f1d94d3ebf53140736e675b809b9e31e40c9f9e7a6302e9'
+)
+
+package() {
+    # Unpack the Debian payload with libarchive, preserving upstream's FHS layout.
+    bsdtar -xOf "$srcdir/$pkgname-$pkgver-$CARCH.deb" data.tar.xz |
+        bsdtar --no-same-owner -xJf - -C "$pkgdir"
+
+    # Chromium's setuid sandbox helper.
+    chmod 4755 "$pkgdir/usr/lib/ardia/chrome-sandbox"
+
+    # Tell ardia-update this install is managed by pacman; detect_kind() then reports
+    # "managed" via `pacman -Qqo` and refuses to run apt-get or replace files in place.
+    printf '%s\n' pacman > "$pkgdir/usr/lib/ardia/package-manager"
+
+    install -Dm644 "$pkgdir/usr/share/icons/hicolor/256x256/apps/ardia.png" \
+        "$pkgdir/usr/share/pixmaps/ardia.png"
+
+    install -Dm644 "$pkgdir/usr/share/doc/ardia/copyright" "$pkgdir/usr/share/licenses/$pkgname/copyright"
+
+    # Debian-only packaging files.
+    rm -rf "$pkgdir/usr/share/doc" "$pkgdir/usr/share/polkit-1"
+}
