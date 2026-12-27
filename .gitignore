@@ -3,6 +3,8 @@
 __pycache__
 
 *.tar.gz
+*.deb
+*.AppImage
 packages/*/src/
 packages/*/pkg/
 packages/*/*.pkg.tar*
