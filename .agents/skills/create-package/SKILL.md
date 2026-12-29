@@ -1,13 +1,12 @@
 ---
-name: custom-package
-description: Add a NosArch custom package (PKGBUILD under ./packages). Use when asked to package an app or to turn an
-    AppImage, GitHub release, vendor tarball, or curl-pipe-bash installer into a package Decman can manage.
+name: create-package
+description: Use when asked to package an app from an AppImage, GitHub release, vendor tarball or curl-bash installers.
 ---
 
-# Add custom package
+# Create a package
 
-Add a custom package to NosArch. A PKGBUILD in `./packages` that turns an AppImage, vendor tarball, or `curl | bash`
-payload into an Arch package Decman can manage.
+Create a custom package, A PKGBUILD in `./packages` that turns an AppImage, vendor tarball, or `curl | bash` payload
+into an Arch package, for NosArch.
 
 The source of truth for every step is `PACKAGES.md`. Read it when a step needs more than the summary below.
 

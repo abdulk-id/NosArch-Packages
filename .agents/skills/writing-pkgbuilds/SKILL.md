@@ -1,6 +1,6 @@
 ---
 name: writing-pkgbuilds
-description: Write a PKGBUILD following NosArch's styling. Use when asked to write or edit a PKGBUILD for a custom package.
+description: Use when asked to write or edit a PKGBUILD for a NosArch package.
 ---
 
 # Writing PKGBUILDs
@@ -40,7 +40,7 @@ Writing style:
 
 ```sh
 # Self-update block:
-# [1-3 line explanation of the self-update blocking measure]
+# [1-2 line explanation of the self-update blocking measure]
 ```
 
 - When installing files written by us that are longer (>13 lines), write a separate file in the package's directory,
