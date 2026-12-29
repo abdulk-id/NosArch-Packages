@@ -3,7 +3,7 @@
 
 pkgname=grok-build-cli-nosarch
 pkgdesc="Grok Build TUI - xAI's terminal-based AI coding agent with Cursor's agent harness"
-pkgver=2.0.25
+pkgver=2.0.31
 pkgrel=1
 url="https://grok.com/product/build"
 license=('Apache-2.0')
@@ -24,8 +24,8 @@ source=(
     "LICENSE"
 )
 sha256sums=(
-    'c5f054dd3010f244443a85b5638295385ea873b24fe53cab0247bb0fd6665f9f'
-    '2002df4f8dcf383d107e91587014e39040538dd759047c52c67a344f23046e64'
+    'af3d73f802add25d9280ba675a4ad1bdb594835a4650890983ff6e678068dd47'
+    '75bc96fc9272e289670ca7088d8685dcb69828cf16812ae2724e3b817e1d596b'
     '116f7778b9802e569b7fa3a532b17bd80eb13c67837def01eed093d4ea472f28'
 )
 
