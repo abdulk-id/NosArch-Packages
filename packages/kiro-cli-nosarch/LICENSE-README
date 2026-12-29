@@ -1,0 +1,8 @@
+Kiro CLI is proprietary software of Amazon Web Services, Inc.
+
+Upstream ships no license text with the archive, and this package does not reproduce one. The terms
+that govern use of the Kiro CLI are AWS's Service Terms and the Kiro Service Terms:
+https://aws.amazon.com/service-terms/
+https://kiro.dev/pricing/
+
+This note records that status only. It is not a license and grants no rights.

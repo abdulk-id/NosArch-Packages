@@ -1,0 +1,37 @@
+# Maintainer: NosArch
+#
+
+pkgname=kiro-cli-nosarch
+pkgdesc="Kiro CLI - AWS's agentic coding CLI for the terminal"
+pkgver=3.14.0
+pkgrel=1
+url="https://kiro.dev"
+license=('LicenseRef-Kiro-CLI')
+
+arch=('x86_64')
+depends=('bash' 'gcc-libs' 'glibc')
+options=('!strip' '!debug')
+provides=('kiro-cli')
+conflicts=('kiro-cli' 'kiro-cli-bin')
+# `https://cli.kiro.dev/install` reads https://prod.download.cli.kiro.dev/stable/latest/manifest.json
+# and downloads this zip (sha256 pinned there); the zip's own install.sh only copies bin/kiro-cli.
+source=(
+    "$pkgname-$pkgver.zip::https://prod.download.cli.kiro.dev/stable/$pkgver/kirocli-x86_64-linux.zip"
+    "kiro-wrapper.sh"
+    "LICENSE-README"
+)
+sha256sums=('71ff4460f103fc482eb5e4a44906e8355b95b3ce6594f26e62f1c93744360c40'
+            '5ba4543e48dbb0f85dd5df8518040b76a7b1a124c3da8cc1dae31349f5d9ab98'
+            '760fdd849c4710c12b7a30cf435c6fd5377a3a8f050e892b35a1a8e96ab3f3ba')
+
+package() {
+    install -Dm755 "$srcdir/kirocli/bin/kiro-cli" "$pkgdir/opt/$pkgname/kiro-cli"
+
+    # Self-update block:
+    # The wrapper refuses `update` and sets KIRO_NO_AUTO_UPDATE; the binary lives under root-owned /opt,
+    # and this marker from the archive's install.sh makes it report itself as externally managed.
+    install -Dm644 "$srcdir/kirocli/install.sh" "$pkgdir/opt/$pkgname/distribution"
+    install -Dm755 "$srcdir/kiro-wrapper.sh" "$pkgdir/usr/bin/kiro-cli"
+
+    install -Dm644 "$srcdir/LICENSE-README" "$pkgdir/usr/share/licenses/$pkgname/README"
+}

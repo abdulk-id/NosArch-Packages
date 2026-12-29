@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "json",
+    "url": "https://prod.download.cli.kiro.dev/stable/latest/manifest.json",
+    "selector": "version"
+}
