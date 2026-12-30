@@ -1,0 +1,6 @@
+{
+    "$schema": "../../upstream.schema.json",
+    "kind": "regex",
+    "url": "https://raw.githubusercontent.com/omacom/omarchy-pkgs/master/pkgbuilds/gliff/PKGBUILD",
+    "pattern": "(?m)^pkgver=([0-9.]+)$"
+}
