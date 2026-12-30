@@ -1,0 +1,61 @@
+# Maintainer: NosArch
+#
+
+pkgname=darkline-nosarch
+pkgdesc="Free, native PDF reader and editor with a CLI for scripts and agents"
+pkgver=1.9.10
+pkgrel=1
+url="https://anoma.ly/darkline"
+license=('MIT OR Apache-2.0')
+
+arch=('x86_64' 'aarch64')
+depends=('gcc-libs' 'glibc' 'hicolor-icon-theme')
+optdepends=('libxkbcommon-x11: X11 keyboard handling'
+            'vulkan-icd-loader: GPU rendering'
+            'xdg-desktop-portal: desktop integration')
+options=('!strip' '!debug')
+provides=('darkline')
+conflicts=('darkline' 'darkline-bin')
+source=(
+    "LICENSE-APACHE::https://raw.githubusercontent.com/anomalyco/darkline/v$pkgver/LICENSE-APACHE"
+    "LICENSE-MIT::https://raw.githubusercontent.com/anomalyco/darkline/v$pkgver/LICENSE-MIT"
+    "darkline-wrapper.sh"
+)
+source_x86_64=(
+    "$pkgname-$pkgver-x86_64.tar.gz::https://github.com/anomalyco/darkline/releases/download/v$pkgver/darkline-$pkgver-linux-x64.tar.gz"
+)
+source_aarch64=(
+    "$pkgname-$pkgver-aarch64.tar.gz::https://github.com/anomalyco/darkline/releases/download/v$pkgver/darkline-$pkgver-linux-arm64.tar.gz"
+)
+sha256sums=(
+    'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'
+    'b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021'
+    'f25b97172ac2c4d5c5b658645c4c12fd6e5b54513ff0ce4ffc1da96de4dcfc29'
+)
+sha256sums_x86_64=(
+    '290ecf6ce2109ab32104952cc99f9dde6e7e55382be9b17a759794dbcd980d8c'
+)
+sha256sums_aarch64=(
+    '68222f7ba1f8990130f026b6b0f69a1699b8e3c4eae3156ac18daac9c4ba2bac'
+)
+
+package() {
+    install -Dm755 "$srcdir/darkline" "$pkgdir/usr/bin/darkline"
+    install -Dm755 "$srcdir/darkline-desktop" "$pkgdir/usr/bin/darkline-desktop"
+
+    # Self-update block:
+    # Darkline's updater only replaces installs with a user-owned receipt in
+    # $XDG_DATA_HOME/anomaly.darkline/install.json. READER_DISABLE_UPDATES=1 turns
+    # off update checks so no update that pacman cannot apply is offered.
+    install -Dm755 "$srcdir/darkline-wrapper.sh" "$pkgdir/usr/bin/darkline-desktop-wrapped"
+
+    install -Dm644 "$srcdir/anomaly.darkline.desktop" "$pkgdir/usr/share/applications/anomaly.darkline.desktop"
+    sed --in-place 's|^Exec=darkline-desktop |Exec=darkline-desktop-wrapped |' \
+        "$pkgdir/usr/share/applications/anomaly.darkline.desktop"
+
+    install -d "$pkgdir/usr/share/icons/hicolor"
+    cp -a "$srcdir/icons/hicolor/." "$pkgdir/usr/share/icons/hicolor/"
+
+    install -Dm644 "$srcdir/LICENSE-APACHE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+    install -Dm644 "$srcdir/LICENSE-MIT" "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+}
