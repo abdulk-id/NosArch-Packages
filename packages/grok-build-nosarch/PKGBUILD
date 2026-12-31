@@ -3,7 +3,7 @@
 
 pkgname=grok-build-nosarch
 pkgdesc="Grok Build - AI-first coding desktop app (formerly Cursor)"
-pkgver=3.36.19
+pkgver=3.37.9
 pkgrel=1
 url="https://grok.com/product/build"
 license=('LicenseRef-Grok-Build')
@@ -16,12 +16,12 @@ options=('!strip' '!debug')
 provides=('grok-build-desktop' 'cursor')
 conflicts=('grok-build-desktop' 'grok-build-desktop-bin' 'cursor' 'cursor-bin'
            'cursor-appimage' 'cursor-nosarch' 'cursor-desktop' 'cursor-desktop-bin')
-_commit=f95ea8356c851019b59cc1c68184dccdb45b10a9
+_commit=7dd8d6c50e5b31703f6680c0f888041fe403ee92
 source=(
     "$pkgname-$pkgver.deb::https://downloads.cursor.com/production/$_commit/linux/x64/deb/amd64/deb/cursor_${pkgver}_amd64.deb"
     "cursor-agent-no-selfinstall.patch"
 )
-sha256sums=('06aeab06e8e72cfdede68f68f3694bf18a3b9ab94364b943042350b34523d37c'
+sha256sums=('e10463f346fa8145c68027cdb0c4033fecf523646c8984a617984e9ef7f69599'
             'f82a57004c5c2a1cec85dede582eccf5be50826cc108ccf9b81345085bb1a8b5')
 
 package() {

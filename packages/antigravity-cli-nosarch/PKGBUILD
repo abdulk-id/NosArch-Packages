@@ -3,7 +3,7 @@
 
 pkgname=antigravity-cli-nosarch
 pkgdesc="Antigravity CLI - Google's terminal AI coding agent"
-pkgver=1.6.5
+pkgver=1.6.6
 pkgrel=1
 url="https://antigravity.google/product/antigravity-cli"
 license=('LicenseRef-Antigravity-CLI')
@@ -19,7 +19,7 @@ source=(
     "LICENSE"
     "agy-wrapper.sh"
 )
-sha256sums=('308f1921e3148e6bd0a3414c033b2e131eca530016c633bb3a0283c7c2d5130b'
+sha256sums=('8a08c31c539213dea27050f72fc2cb040c22c98c7ad16a21d3c392b6fd76a163'
             '4eec67c0a77ba5d8a696a52d76db8c05a7d265d03cf2ea63fc089187079989bc'
             'e014da596840c410830661bddc51a9b35eac1a39e8ff20769dc61037b8937734')
 
